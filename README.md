@@ -76,7 +76,7 @@ The following comparison shows the original game behavior alongside the restored
 
 3. **Linux only:** set the Steam launch options to `WINEDLLOVERRIDES="version=n,b" %command%`
    - Together with FusionFix: `WINEDLLOVERRIDES="dinput8,version,Xidi.32=n,b" %command%`
-4. Updating from Uncut v1.0.0: delete the old `conviction_mods.asi`. Your settings are taken over.
+4. Updating from Uncut v1.0.0: replace the old `conviction_uncut.asi`. Your settings are kept.
 5. If you used **H2H-RealRestored**, delete its `h2h_real.asi`; Uncut already includes it.
 6. If you used the separate shadow plugin, delete `conviction_shadows.asi`; Uncut now includes it and takes over its settings.
 7. Launch the game. The mod's credit appears a couple of seconds after startup.
