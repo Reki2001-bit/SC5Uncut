@@ -1,12 +1,12 @@
 # Splinter Cell: Conviction – Uncut
 
-**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, new abilities and its own on-screen prompts.**
+**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, body dragging, guard interrogations, sharper shadows and its own on-screen prompts.**
 
-This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and more. It changes memory only; no game files are modified.
+This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight. It changes memory only; no game files are modified.
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.0.0**
+Current version: **v1.1.0**
 
 ## H2H Real Comparison
 
@@ -20,14 +20,25 @@ The following comparison shows the original game behavior alongside the restored
 
 ## Features
 
+### Body Dragging
+- Grab a body and drag it into the dark. Guards who find a body in the open still raise the alarm.
+- Optional, off by default: also drag living guards you knocked down, for example by sliding into them. They stay limp while you hold them and get back up when you let go (`DragLiving=1`).
+- Sam holds the body in whichever hand is closer. There is no carrying animation; his free movement is unchanged.
+
 ### Guard Interrogations
 - Turn on **Interrogate Mode** to grab the nearest ordinary guard for interrogation, not just story targets.
-- **Release** him whenever you like.
+- **Release** him while you're walking him around, instead of having to finish him.
 - Switch back to **Kill Mode** for normal takedowns.
 
 ### Force Throw
 - Throw your human shield clear without smashing their head into a nearby wall, so no more unwanted contextual hits.
 - Keyboard: a single key press. Controller: hold LB and press melee (B).
+
+### Sharper Shadows
+- Raises the resolution of the game's soft shadows up to four times and lets you reduce their blur.
+- Off by default: the shadows look like the original game until you change `Scale` and `Softness`. Recommended: `Scale=4` and `Softness=0.4`.
+- Works with the game's soft shadows set to High or Very High.
+- **F11** steps through the softness in game, **F10** compares with the original blur.
 
 ### H2H Real Camera
 - Restores the cinematic camera behavior during hand-to-hand takedowns.
@@ -39,7 +50,7 @@ The following comparison shows the original game behavior alongside the restored
 - **Invisibility** (F7)
 
 ### On-Screen Prompts
-- Prompts for interrogating, releasing and Force Throw.
+- Prompts for interrogating, releasing, dragging and Force Throw.
 - Prompts switch between keyboard keys and controller icons depending on what you used last.
 - Controller icons in color, or black and white to match the game's UI.
 - Can be hidden completely for HUD-free play.
@@ -59,36 +70,48 @@ The following comparison shows the original game behavior alongside the restored
 ### Installing
 
 1. Download the latest release from the **Releases** section.
-2. Copy `conviction_mods.asi` and your `version.dll` into:
+2. Copy `conviction_uncut.asi` and your `version.dll` into:
 
    `Splinter Cell Conviction/src/system/`
 
 3. **Linux only:** set the Steam launch options to `WINEDLLOVERRIDES="version=n,b" %command%`
-4. Launch the game. The mod's credit appears a couple of seconds after startup.
+   - Together with FusionFix: `WINEDLLOVERRIDES="dinput8,version,Xidi.32=n,b" %command%`
+4. Updating from Uncut v1.0.0: delete the old `conviction_mods.asi`. Your settings are taken over.
+5. If you used **H2H-RealRestored**, delete its `h2h_real.asi`; Uncut already includes it.
+6. If you used the separate shadow plugin, delete `conviction_shadows.asi`; Uncut now includes it and takes over its settings.
+7. Launch the game. The mod's credit appears a couple of seconds after startup.
 
 ### Controls
 
 | Action | Keyboard | Controller |
 |---|---|---|
-| Interrogate Mode | V | RB + D-pad Right |
-| Kill Mode | V | RB + D-pad Left |
+| Interrogate Mode / Kill Mode | V | RB + D-pad Right |
+| Drag body / let go | G | RB + D-pad Left |
 | Release target | V | A |
 | Force Throw (holding a human shield) | X | LB + B |
 | Show controls | F1 | Hold Back |
 | God Mode | F6 | |
 | Invisibility | F7 | |
 | H2H Real camera | F8 | |
+| Shadow softness | F11 | |
+| Compare with the original shadow blur | F10 | |
 | Reload mod | F5 | |
 
 ### Settings
 
-`conviction_mods.ini` is created next to the game's executable on first start. Edit it, save, and press **F5**.
+`conviction_uncut.ini` is created next to the game's executable on first start. Edit it, save, and press **F5**.
 
 | Setting | What it does |
 |---|---|
 | `[Keys]` | Change any keyboard or controller binding. Set `Melee` to your in-game melee key. |
 | `H2HCamera`, `GodMode`, `Invincible`, `Invisible` | `1` turns the feature on at startup |
 | `Reach` | How close a guard must be to be interrogated |
+| `BodyDrag` | `0` turns body dragging off (needs a restart) |
+| `DragDistance` | How far away a stuck body can be before Sam lets go, in metres |
+| `DragClimb` | `0` makes Sam let go when he climbs |
+| `DragLiving` | `1` lets Sam also drag living guards he knocked down |
+| `Scale` | Shadow resolution, `1` (original) to `4` (needs a restart) |
+| `Softness` | Shadow blur, `1` (original) to `0.1` (sharpest) |
 | `ButtonStyle` | `COLOR` or `BW` controller icons |
 | `Show` | `0` hides all of the mod's on-screen text |
 | `Intro` | `0` skips the startup credit |
@@ -123,9 +146,12 @@ The plugin works by:
 - Flipping the game's own flags, such as `m_bEnableH2HReal` at offset `+0xA28` (bit `2`).
 - Using the game's own `InterrogateDropState` to release an interrogation target.
 - Patching one byte of game code in memory while a Force Throw is active.
+- Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
+- Hooking the game's own ragdoll switch, so a living guard stays limp while he is held.
+- Enlarging the game's shadow map and scaling the blur in its shadow shaders, in memory.
 - Drawing its prompts through a Direct3D 9 hook using MinHook.
 
-The plugin also writes `conviction_mods.log` next to the game's executable for basic debugging information.
+The plugin also writes `conviction_uncut.log` next to the game's executable for basic debugging information.
 
 ### Building
 
@@ -156,6 +182,10 @@ Gemini (Google) – Assistance with the guard interrogation flag.
 ChatGPT (OpenAI) and Claude AI (Anthropic) – Assistance with project documentation and GitHub README preparation.
 
 Special thanks to the Splinter Cell modding community for keeping these games alive and making restorations like this possible.
+
+## License
+
+GPL-3.0. MinHook keeps its own license, see `minhook/`.
 
 ## Disclaimer
 

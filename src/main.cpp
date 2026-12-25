@@ -9,9 +9,10 @@ static HMODULE g_self;
 static std::string g_dir;                       // folder of conviction_game.exe
 
 void logLine(const char *s) {
-    FILE *f = fopen((g_dir + "conviction_mods.log").c_str(), "a");
+    FILE *f = fopen((g_dir + "conviction_uncut.log").c_str(), "a");
     if (f) { fprintf(f, "%s\n", s); fclose(f); }
 }
+#include "shadows.h"
 #include "draw.h"
 
 // ------------------------------------------------------------------ memory
@@ -24,6 +25,11 @@ bool wr32(u32 a, u32 v) {
     memcpy((void *)(uintptr_t)a, &v, 4);
     return true;
 }
+bool wr8(u32 a, int v) {
+    if (a < 0x10000 || IsBadWritePtr((void *)(uintptr_t)a, 1)) return false;
+    *(volatile unsigned char *)(uintptr_t)a = (unsigned char)v;
+    return true;
+}
 bool patch8(u32 a, int v) {
     DWORD old;
     void *p = (void *)(uintptr_t)a;
@@ -33,7 +39,10 @@ bool patch8(u32 a, int v) {
     FlushInstructionCache(GetCurrentProcess(), p, 1);
     return true;
 }
+static CRITICAL_SECTION g_scanLock;                // one memory search at a time, they share a buffer
+struct ScanLock { ScanLock() { EnterCriticalSection(&g_scanLock); } ~ScanLock() { LeaveCriticalSection(&g_scanLock); } };
 std::vector<u32> scanMem(const void *bytes, size_t n, bool writableOnly, u32 align) {
+    ScanLock hold;
     const size_t CHUNK = 0x40000;
     static unsigned char *buf = (unsigned char *)VirtualAlloc(NULL, CHUNK, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     std::vector<u32> out;
@@ -86,18 +95,32 @@ void sendKey(int vk, bool down) {
     SendInput(1, &in, sizeof in);
 }
 
-std::string readIniText() {
-    std::string path = g_dir + "conviction_mods.ini", text;
+static bool readFile(const std::string &path, std::string &text) {
     FILE *f = fopen(path.c_str(), "rb");
-    if (!f) {
-        f = fopen(path.c_str(), "wb");
-        if (f) { fputs(DEFAULT_INI, f); fclose(f); }
-        return DEFAULT_INI;
-    }
+    if (!f) return false;
     char b[512]; size_t got;
     while ((got = fread(b, 1, sizeof b, f)) > 0) text.append(b, got);
     fclose(f);
-    return text;
+    return true;
+}
+std::string readIniText() {
+    std::string path = g_dir + "conviction_uncut.ini", text;
+    bool found = readFile(path, text), missing = false;
+    if (!found && readFile(g_dir + "conviction_mods.ini", text)) logLine("settings taken over from conviction_mods.ini");
+    std::string old;
+    if (readFile(g_dir + "conviction_shadows.ini", old)) text = withShadowIni(text, old);
+    std::string full = completeIni(text, missing);
+    if (found && !missing) return text;
+    FILE *f = fopen(path.c_str(), "wb");          // new file, or one from an older version
+    if (f) { fputs(full.c_str(), f); fclose(f); }
+    return full;
+}
+
+void saveSetting(const char *name, const std::string &value) {
+    std::string path = g_dir + "conviction_uncut.ini", text;
+    if (!readFile(path, text)) return;
+    text = withSetting(text, name, value);
+    if (FILE *f = fopen(path.c_str(), "wb")) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
 }
 
 // ------------------------------------------------------------------ input
@@ -115,15 +138,98 @@ static void readInput(Input &in) {
     if (xget && xget(0, &s) == 0) { in.buttons = s.buttons; in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; }
 }
 
+// ------------------------------------------------------------------ body dragging
+// The game's own ragdoll switch: 3 = loose, 2 = driven by the animation. STEP runs on the game's thread many times a second.
+static const u32 SET_MODE = 0x0084D9FD, STEP = 0x00824480;
+typedef void (__attribute__((thiscall)) *SetMode_t)(void *, int);
+typedef int (__attribute__((thiscall)) *Step_t)(void *);
+static SetMode_t oSetMode; static Step_t oStep;
+struct Order { u32 guard, rag; int mode, physics; };
+static Order g_orders[8]; static volatile LONG g_orderPut = 0, g_orderDone = 0;
+static volatile bool g_switchReady = false;
+bool ragdollReady() { return g_switchReady; }
+static void __attribute__((thiscall)) hkSetMode(void *rag, int mode) {
+    int m = mode & 255;
+    if (heldRag && (u32)(uintptr_t)rag == heldRag && m != 3) { refusedMode = m; InterlockedIncrement(&refused); return; }
+    oSetMode(rag, mode);
+}
+static int __attribute__((thiscall)) hkStep(void *self) {
+    int r = oStep(self);
+    while (g_orderDone != g_orderPut) {
+        Order o = g_orders[g_orderDone & 7];
+        if (o.rag && rd32(o.guard) == GUARD_VT && rd32(o.guard + G_RAGDOLL) == o.rag) {
+            oSetMode((void *)(uintptr_t)o.rag, o.mode);
+            wr8(o.guard + G_PHYSICS, o.physics);
+        }
+        InterlockedIncrement(&g_orderDone);
+    }
+    return r;
+}
+void setRagdoll(u32 guard, int mode, int physics) {
+    if (!g_switchReady || g_orderPut - g_orderDone >= 8) return;
+    g_orders[g_orderPut & 7] = {guard, rd32(guard + G_RAGDOLL), mode, physics};
+    MemoryBarrier();
+    InterlockedIncrement(&g_orderPut);
+}
+static void hookSwitch() {
+    static const unsigned char mode[] = {0x8A,0x44,0x24,0x04,0x56,0x8B,0xF1,0x38,0x46,0x2C}, stepCode[] = {0x55,0x8B,0xEC,0x51,0x51,0x53,0x56,0x57,0x68,0x38,0xB1,0x42,0x01,0x8B,0xF1};
+    bool same = true;
+    for (size_t i = 0; i < sizeof mode; i++) same = same && rd8(SET_MODE + i) == mode[i];
+    for (size_t i = 0; i < sizeof stepCode; i++) same = same && rd8(STEP + i) == stepCode[i];
+    if (!same) { logLine("ragdoll switch not found (another game version?), only dead bodies can be dragged"); return; }
+    MH_STATUS st = MH_Initialize();
+    if ((st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED)
+        || MH_CreateHook((void *)(uintptr_t)SET_MODE, (void *)hkSetMode, (void **)&oSetMode) != MH_OK
+        || MH_CreateHook((void *)(uintptr_t)STEP, (void *)hkStep, (void **)&oStep) != MH_OK
+        || MH_EnableHook((void *)(uintptr_t)SET_MODE) != MH_OK || MH_EnableHook((void *)(uintptr_t)STEP) != MH_OK) {
+        logLine("could not hook the ragdoll switch, only dead bodies can be dragged"); return;
+    }
+    g_switchReady = true;
+    logLine("body dragging ready");
+}
+static CRITICAL_SECTION g_bodyLock;
+static u32 g_bodySam = 0; static std::vector<u32> g_bodyGuards;   // under g_bodyLock
+static bool isSam(u32 o) { u32 m = o && rd32(o) == SAM_VT ? rd32(o + 0x728) : 0; return m > 0x1000000 && rd32(m + 0x40) == o; }
+
+// Searching memory takes a moment, and bodies fall asleep meanwhile, so it has a thread of its own.
+static DWORD WINAPI bodySearch(LPVOID) {
+    u32 last = 0; bool hooked = false;
+    for (;; Sleep(500)) {
+        EnterCriticalSection(&g_bodyLock); u32 me = g_bodySam; LeaveCriticalSection(&g_bodyLock);
+        bool here = isSam(me);
+        if (!here || !last || ticks() - last > 15000) {
+            if (!here) {
+                me = 0;
+                for (u32 o : objects(SAM_VT)) if (isSam(o)) { me = o; break; }
+                if (!me) { Sleep(2000); continue; }
+            }
+            std::vector<u32> list = objects(GUARD_VT);
+            EnterCriticalSection(&g_bodyLock); g_bodySam = me; g_bodyGuards.swap(list); LeaveCriticalSection(&g_bodyLock);
+            last = ticks();
+        }
+        if (!hooked) { hooked = true; hookSwitch(); }
+    }
+}
+static DWORD WINAPI bodyRun(LPVOID) {
+    long seen = dragPresses;
+    for (;; Sleep(4)) {
+        EnterCriticalSection(&g_bodyLock); u32 me = g_bodySam; std::vector<u32> all = g_bodyGuards; LeaveCriticalSection(&g_bodyLock);
+        bool pressed = dragPresses != seen; seen = dragPresses;
+        if (!isSam(me)) { forgetBodies(); continue; }
+        bodyStep(me, all, pressed);
+    }
+}
+
 static DWORD WINAPI run(LPVOID) {
-    logLine("--- conviction_mods started ---");
+    logLine("--- conviction_uncut v1.1.0 started ---");
+    loadConfig(readIniText());
+    installHooks();                             // first: the shadow map is made early
     for (const char *dll : {"xinput1_3.dll", "xinput9_1_0.dll", "xinput1_4.dll"}) {
         HMODULE x = LoadLibraryA(dll);
         if (x && (xget = (XGetState_t)(void *)GetProcAddress(x, "XInputGetState"))) break;
     }
-    loadConfig(readIniText());
-    installHooks();
     lastTry = ticks();                          // give the game time to start
+    if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
     Input in;
     while (true) {
         readInput(in);
@@ -145,7 +251,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         GetModuleFileNameA(NULL, path, MAX_PATH);
         std::string p = path;
         g_dir = p.substr(0, p.find_last_of("\\/") + 1);
-        InitializeCriticalSection(&g_lock);
+        InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_scanLock); InitializeCriticalSection(&g_bodyLock); InitializeCriticalSection(&g_shadowLock);
         CreateThread(NULL, 0, run, NULL, 0, NULL);
     }
     return TRUE;

@@ -160,7 +160,7 @@ static HRESULT WINAPI hkSwapPresent(IDirect3DSwapChain9 *sc, const RECT *a, cons
 }
 
 static bool installHooks() {
-    for (int i = 0; i < 600 && !GetModuleHandleA("d3d9.dll"); i++) Sleep(100);
+    for (int i = 0; i < 6000 && !GetModuleHandleA("d3d9.dll"); i++) Sleep(10);
     HMODULE lib = GetModuleHandleA("d3d9.dll");
     if (!lib) { logLine("d3d9.dll never loaded (is the game set to DirectX 10?)"); return false; }
 
@@ -181,7 +181,9 @@ static bool installHooks() {
     }
     IDirect3DSwapChain9 *sc = NULL;
     dev->GetSwapChain(0, &sc);
-    void *present = (*(void ***)dev)[17];
+    void *table[119];                          // IDirect3DDevice9 has 119 functions
+    memcpy(table, *(void ***)dev, sizeof table);
+    void *present = table[17];
     void *swapPresent = sc ? (*(void ***)sc)[3] : NULL;
     if (sc) sc->Release();
     dev->Release(); d3d->Release(); DestroyWindow(wnd);
@@ -189,6 +191,7 @@ static bool installHooks() {
     if (MH_Initialize() != MH_OK) { logLine("MinHook init failed"); return false; }
     MH_CreateHook(present, (void *)hkPresent, (void **)&oPresent);
     if (swapPresent) MH_CreateHook(swapPresent, (void *)hkSwapPresent, (void **)&oSwapPresent);
+    hookShadows(table);
     logLine(MH_EnableHook(MH_ALL_HOOKS) == MH_OK ? "hooks on" : "hooking failed");
     return true;
 }

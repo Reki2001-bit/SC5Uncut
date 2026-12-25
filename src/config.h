@@ -1,29 +1,118 @@
-// conviction_mods.ini
+// conviction_uncut.ini
 static const char *DEFAULT_INI =
-"; Conviction mods. Edit, save, then press the reload key (F5).\r\n"
-"\r\n[Keys]\r\n"
-"; keyboard: a letter, a number, F1-F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5, NONE\r\n"
-"; controller: A, B, X, Y, LB, RB, LS, RS, BACK, START, UP, DOWN, LEFT, RIGHT, NONE\r\n"
-"; join controller buttons with + to require all of them, e.g. LB+RB\r\n"
-"Interrogate=V\r\n; controller: one combination turns interrogate mode on, the other back to kill mode\r\n"
-"; (set KillPad=NONE to make InterrogatePad switch both ways)\r\n"
-"InterrogatePad=RB+RIGHT\r\nKillPad=RB+LEFT\r\nRelease=V\r\nReleasePad=A\r\n"
-"; Force throw, keyboard: one press of Throw while holding a human shield (Melee = your in-game melee key).\r\n"
-"; Force throw, controller: hold ThrowPad and press B (the game's melee button).\r\n"
-"Throw=X\r\nMelee=C\r\nThrowPad=LB\r\n"
-"Reload=F5\r\nGodModeKey=F6\r\nInvisibleKey=F7\r\nH2HKey=F8\r\nHelp=F1\r\n; controller: hold this for a second to see the controls\r\nHelpPad=BACK\r\n"
-"\r\n[Features]\r\n; 1 = on, 0 = off\r\nH2HCamera=0\r\nGodMode=0\r\nInvincible=0\r\nInvisible=0\r\n"
-"\r\n[Interrogation]\r\n; how close a guard must be\r\nReach=300\r\n"
-"\r\n[HUD]\r\nShow=1\r\n; credit and a short controls hint when the game starts\r\nIntro=1\r\n"
-"; position in percent: Height higher = lower, Across 50 = centred\r\nHeight=94\r\nAcross=50\r\n"
-"; text size, 0 = automatic\r\nSize=0\r\n; controller button icons: COLOR or BW (black and white, like the game)\r\nButtonStyle=COLOR\r\n; how long the mode label stays before fading\r\nLabelSeconds=1.5\r\n";
+"; ==========================================================\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.1.0\r\n"
+";  Edit a value, save this file, then press F5 in the game.\r\n"
+";  Delete this file to get the default settings back.\r\n"
+"; ==========================================================\r\n"
+"\r\n"
+"[Keys]\r\n"
+"; KEYBOARD: any letter or number, F1 to F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5\r\n"
+"; CONTROLLER: A, B, X, Y, LB, RB, LS, RS, BACK, START, UP, DOWN, LEFT, RIGHT\r\n"
+"; Join controller buttons with + to need them together, for example RB+RIGHT\r\n"
+"; Use NONE to switch a key or button off\r\n"
+"\r\n"
+"; Interrogate mode. On the keyboard one key switches between interrogate and kill mode\r\n"
+"Interrogate=V\r\n"
+"; On the controller the same: InterrogatePad switches between the two\r\n"
+"; (set a combination for KillPad to have one for each)\r\n"
+"InterrogatePad=RB+RIGHT\r\n"
+"KillPad=NONE\r\n"
+"\r\n"
+"; Let go of the guard you are interrogating\r\n"
+"Release=V\r\n"
+"ReleasePad=A\r\n"
+"\r\n"
+"; Force throw, keyboard: press once while holding a human shield\r\n"
+"Throw=X\r\n"
+"; Your melee key in the game's own controls. Change it here if you changed it there\r\n"
+"Melee=C\r\n"
+"; Force throw, controller: hold this and press B\r\n"
+"ThrowPad=LB\r\n"
+"\r\n"
+"; Drag a body. Press again to let go\r\n"
+"Drag=G\r\n"
+"DragPad=RB+LEFT\r\n"
+"\r\n"
+"; Reload this file\r\n"
+"Reload=F5\r\n"
+"; Cheats and the takedown camera\r\n"
+"GodModeKey=F6\r\n"
+"InvisibleKey=F7\r\n"
+"H2HKey=F8\r\n"
+"\r\n"
+"; Show the controls. On the controller, hold the button for a second\r\n"
+"Help=F1\r\n"
+"HelpPad=BACK\r\n"
+"\r\n"
+"[Features]\r\n"
+"; What is on when the game starts: 1 = on, 0 = off\r\n"
+"; H2H Real takedown camera from the E3 2009 prototype\r\n"
+"H2HCamera=0\r\n"
+"; Sam takes no damage\r\n"
+"GodMode=0\r\n"
+"; The game's second no-damage flag, separate from GodMode\r\n"
+"Invincible=0\r\n"
+"; Enemies do not see Sam\r\n"
+"Invisible=0\r\n"
+"\r\n"
+"[Interrogation]\r\n"
+"; How close a guard must be to be interrogated. Higher = further away\r\n"
+"Reach=300\r\n"
+"\r\n"
+"[Bodies]\r\n"
+"; Body dragging: 1 = on, 0 = off (restart the game after changing it)\r\n"
+"BodyDrag=1\r\n"
+"; Sam lets go when the body is this many metres away, for example stuck behind a door (2 to 20)\r\n"
+"DragDistance=5\r\n"
+"; Can Sam climb with a body in his hand? 1 = yes, 0 = he lets go of it\r\n"
+"DragClimb=1\r\n"
+"; Also drag living guards you knocked down, for example by sliding into them. They get up when you let go\r\n"
+"; 1 = yes, 0 = only bodies\r\n"
+"DragLiving=0\r\n"
+"\r\n"
+"[Shadows]\r\n"
+"; The game's own look:             Scale=1   Softness=1\r\n"
+"; Recommended sharp shadows:       Scale=4   Softness=0.4\r\n"
+"; Highest resolution and sharpest: Scale=4   Softness=0.1\r\n"
+"; For the game's soft shadows on High or Very High\r\n"
+"\r\n"
+"; Shadow resolution: 1 = the game's own, 2 = double, 3 = triple, 4 = four times (highest)\r\n"
+"; Higher needs a faster graphics card. Restart the game after changing it\r\n"
+"Scale=1\r\n"
+"; Shadow edges: 1 = the game's own soft blur, lower = sharper, 0.1 = sharpest\r\n"
+"; Low values can look jagged, more so with a low Scale\r\n"
+"Softness=1\r\n"
+"; Steps through 1, 0.7, 0.4, 0.25 and 0.1 and saves your choice\r\n"
+"SoftnessKey=F11\r\n"
+"; Switches between your setting and the game's own blur, to compare\r\n"
+"CompareKey=F10\r\n"
+"\r\n"
+"[HUD]\r\n"
+"; The mod's on-screen text: 1 = shown, 0 = hidden\r\n"
+"Show=1\r\n"
+"; Credit and controls hint when the game starts: 1 = shown, 0 = hidden\r\n"
+"Intro=1\r\n"
+"; Controller button icons:\r\n"
+";   COLOR = Xbox colors\r\n"
+";   BW    = black and white, like the game's own prompts\r\n"
+"ButtonStyle=COLOR\r\n"
+"; Text position in percent. Height: 0 = top, 100 = bottom. Across: 0 = left, 50 = center, 100 = right\r\n"
+"Height=94\r\n"
+"Across=50\r\n"
+"; Text size: 0 = automatic, or 1 (smallest) to 20 (largest)\r\n"
+"Size=0\r\n"
+"; Seconds the INTERROGATE MODE / KILL MODE label stays before it fades\r\n"
+"LabelSeconds=1.5\r\n";
 
 struct Bind { std::string name; int key; };                 // key 0 = none
 struct Combo { std::vector<std::string> names; unsigned mask; };
 struct Config {
-    Bind interrogate, release, throwKey, melee, reload, god, invisible, h2h, help;
-    Combo interrogatePad, killPad, helpPad, releasePad, throwPad;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare;
+    Combo interrogatePad, killPad, helpPad, releasePad, throwPad, dragPad;
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons;
+    bool bodyDrag, dragClimb, dragLiving; float dragDistance;
+    int scale; float softness;
     float reach; int height, across, size; u32 labelMs;
 };
 static Config cfg;
@@ -44,6 +133,51 @@ static void parseIni(const std::string &text, std::map<std::string, std::string>
         size_t eq = line.find('=');
         if (eq != std::string::npos) into[upper(trim(line.substr(0, eq)))] = upper(trim(line.substr(eq + 1)));
     }
+}
+// The full settings file with the user's values in it. missing = the user's file lacked some settings.
+static std::string completeIni(const std::string &user, bool &missing) {
+    std::map<std::string, std::string> have;
+    parseIni(user, have);
+    // until v1.1.0 RB+LEFT was kill mode; it now drags bodies
+    if (!have.count("DRAGPAD") && have.count("KILLPAD") && have["KILLPAD"] == "RB+LEFT") have["KILLPAD"] = "NONE";
+    std::string all = DEFAULT_INI, out;
+    missing = false;
+    for (size_t from = 0; from < all.size(); ) {
+        size_t to = all.find('\n', from) + 1;
+        std::string line = all.substr(from, to - from);
+        size_t eq = line.find('=');
+        if (line[0] != ';' && eq != std::string::npos) {
+            auto it = have.find(upper(trim(line.substr(0, eq))));
+            if (it == have.end()) missing = true;
+            else line = line.substr(0, eq + 1) + it->second + "\r\n";
+        }
+        out += line;
+        from = to;
+    }
+    return out;
+}
+// Up to v1.1.0 test builds the shadows were a plugin of their own: take its settings over once.
+static std::string withShadowIni(const std::string &user, const std::string &shadowIni) {
+    std::map<std::string, std::string> have, old;
+    parseIni(user, have); parseIni(shadowIni, old);
+    std::string out = user;
+    for (const char *k : {"SCALE", "SOFTNESS"}) if (!have.count(k) && old.count(k)) out += std::string("\r\n") + k + "=" + old[k] + "\r\n";
+    return out;
+}
+// The same text with one setting changed, comments and all else untouched.
+static std::string withSetting(const std::string &text, const std::string &name, const std::string &value) {
+    std::string out;
+    for (size_t from = 0; from < text.size(); ) {
+        size_t to = text.find('\n', from);
+        to = to == std::string::npos ? text.size() : to + 1;
+        std::string line = text.substr(from, to - from);
+        size_t eq = line.find('='), end = line.find_last_not_of("\r\n");
+        if (eq != std::string::npos && eq < line.find(';') && upper(trim(line.substr(0, eq))) == upper(name))
+            line = line.substr(0, eq + 1) + value + line.substr(end + 1);
+        out += line;
+        from = to;
+    }
+    return out;
 }
 static int keyCode(const std::string &n) {                   // -1 = not a key name
     if (n == "NONE") return 0;
@@ -105,6 +239,18 @@ static void loadConfig(const std::string &userText) {
     cfg.god = key("GODMODEKEY"); cfg.invisible = key("INVISIBLEKEY"); cfg.h2h = key("H2HKEY");
     cfg.h2hOn = num("H2HCAMERA") != 0;       cfg.godOn = num("GODMODE") != 0;
     cfg.invincibleOn = num("INVINCIBLE") != 0; cfg.invisibleOn = num("INVISIBLE") != 0;
+    cfg.drag = key("DRAG"); cfg.dragPad = pad("DRAGPAD");
+    cfg.bodyDrag = num("BODYDRAG") != 0; cfg.dragClimb = num("DRAGCLIMB") != 0;
+    cfg.dragDistance = num("DRAGDISTANCE");
+    if (!(cfg.dragDistance >= 2)) cfg.dragDistance = 2;
+    if (cfg.dragDistance > 20) cfg.dragDistance = 20;
+    cfg.dragLiving = num("DRAGLIVING") != 0;
+    cfg.scale = (int)num("SCALE");
+    if (cfg.scale < 1 || cfg.scale > 4) { bad("SCALE"); cfg.scale = 1; }
+    float soft = num("SOFTNESS");
+    if (!(soft >= 0 && soft <= 2)) { bad("SOFTNESS"); soft = 1; }
+    cfg.softness = soft;                                     // the game draws with it meanwhile
+    cfg.softer = key("SOFTNESSKEY"); cfg.compare = key("COMPAREKEY");
     cfg.reach = num("REACH");
     if (raw["BUTTONSTYLE"] != "COLOR" && raw["BUTTONSTYLE"] != "BW") bad("BUTTONSTYLE");
     cfg.monoButtons = raw["BUTTONSTYLE"] == "BW";

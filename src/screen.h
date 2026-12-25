@@ -1,5 +1,8 @@
 // What to show on screen, and the main loop step.
 std::string readIniText();                 // provided by the plugin / test
+void saveSetting(const char *name, const std::string &value);
+bool shadowsReady();
+static volatile bool shadowOriginal = false;   // the game's own shadow blur, to compare
 
 static bool usingPad = false, interMode = false, helpOpen = false, introPending = true, introOn = false;
 static u32 drawingSince = 0, helpAt = 0, introAt = 0, toastAt = 0, modeAt = 0, lastTry = 0;
@@ -8,6 +11,8 @@ static std::string toast;
 static std::map<std::string, bool> overrides;     // hotkey choices
 static bool down[256];
 static bool wasMode = false, wasRelKey = false, wasRelPad = false, wasThrow = false;
+static bool wasDragPad = false;
+static volatile long dragPresses = 0;      // the body thread picks these up
 static bool wasPadOn = false, wasPadOff = false;
 static u32 helpPadSince = 0;            // when the controller help button went down
 static bool helpPadShown = false;
@@ -59,7 +64,7 @@ static std::string tag(const Bind &k, const Combo &c) {
     return k.key ? "[" + k.name + "] " : "";
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.0.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.1.0\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what) {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -80,9 +85,11 @@ static std::string helpText() {
     Combo throwIcons = cfg.throwPad;
     if (!throwIcons.names.empty()) throwIcons.names.push_back("B");     // B = melee
     row(cfg.throwKey, &throwIcons, "FORCE THROW HUMAN SHIELD");
+    if (cfg.bodyDrag) row(cfg.drag, &cfg.dragPad, "DRAG BODY / LET GO");
     row(cfg.god, NULL, "GOD MODE");
     row(cfg.invisible, NULL, "INVISIBLE");
     row(cfg.h2h, NULL, "H2H TAKEDOWN CAMERA");
+    if (shadowsReady()) { row(cfg.softer, NULL, "SHADOW SOFTNESS"); row(cfg.compare, NULL, "ORIGINAL SHADOW BLUR"); }
     row(cfg.reload, NULL, "RELOAD MOD");
     std::string keys = cfg.help.key ? "[" + cfg.help.name + "]" : "";
     if (!cfg.helpPad.names.empty()) {
@@ -121,9 +128,11 @@ static std::string screenText() {
         return t + "FORCE THROW";
     }
     if (samValid() && interrogating()) return tag(cfg.release, cfg.releasePad) + "RELEASE";
+    if (dragging) return tag(cfg.drag, cfg.dragPad) + "LET GO";
     if (modeShown && now - modeAt < cfg.labelMs)
         return tag(cfg.interrogate, interMode || cfg.killPad.names.empty() ? cfg.interrogatePad : cfg.killPad)
             + (interMode ? "INTERROGATE MODE" : "KILL MODE");
+    if (bodyNear && samValid()) return tag(cfg.drag, cfg.dragPad) + "DRAG BODY";
     return "";
 }
 
@@ -134,7 +143,7 @@ static std::string step(const Input &raw) {
 
     // which device was used last, so prompts show the right buttons
     if (in.buttons || abs(in.lx) > 16000 || abs(in.ly) > 16000 || abs(in.rx) > 16000 || abs(in.ry) > 16000) usingPad = true;
-    else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key})
+    else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key, cfg.drag.key})
         if (keyHeld(in, k)) { usingPad = false; break; }
 
     auto tapped = [&](const Bind &b) {
@@ -161,6 +170,20 @@ static std::string step(const Input &raw) {
     if (tapped(cfg.god)) toggle("god", godOn, setGod, "GOD MODE");
     if (tapped(cfg.invisible)) toggle("invisible", invisibleOn, setInvisible, "INVISIBLE");
     if (tapped(cfg.h2h)) toggle("h2h", h2hOn, setH2H, "H2H CAMERA");
+
+    bool soften = tapped(cfg.softer), compare = tapped(cfg.compare);
+    if (soften && shadowsReady()) {
+        float next = 1;
+        for (float x : {0.7f, 0.4f, 0.25f, 0.1f}) if (x < cfg.softness - 0.001f) { next = x; break; }
+        cfg.softness = next; shadowOriginal = false;
+        char b[16]; snprintf(b, sizeof b, "%g", (double)next);
+        saveSetting("Softness", b); say(std::string("SHADOW SOFTNESS ") + b);
+    }
+    if (compare && shadowsReady()) { shadowOriginal = !shadowOriginal; say(shadowOriginal ? "ORIGINAL SHADOW BLUR" : "YOUR SHADOW BLUR"); }
+
+    bool dragPad = padHeld(in, cfg.dragPad), dragKey = tapped(cfg.drag);
+    if (cfg.bodyDrag && (dragKey || (dragPad && !wasDragPad))) dragPresses = dragPresses + 1;
+    wasDragPad = dragPad;
 
     // one press of the throw key: arm the throw and press melee for the player
     bool throwNow = keyHeld(in, cfg.throwKey.key);

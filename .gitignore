@@ -1,0 +1,6 @@
+build/
+*.o
+*.asi
+*.log
+backup/
+release/
