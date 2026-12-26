@@ -1,7 +1,7 @@
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
 "; ==========================================================\r\n"
-";  SPLINTER CELL: CONVICTION - UNCUT v1.1.0\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.2.0\r\n"
 ";  Edit a value, save this file, then press F5 in the game.\r\n"
 ";  Delete this file to get the default settings back.\r\n"
 "; ==========================================================\r\n"
@@ -91,6 +91,8 @@ static const char *DEFAULT_INI =
 "[HUD]\r\n"
 "; The mod's on-screen text: 1 = shown, 0 = hidden\r\n"
 "Show=1\r\n"
+"; Prompts like DRAG BODY: 1 = the game's own style, bottom left, 0 = the mod's old text\r\n"
+"NativePrompts=1\r\n"
 "; Credit and controls hint when the game starts: 1 = shown, 0 = hidden\r\n"
 "Intro=1\r\n"
 "; Controller button icons:\r\n"
@@ -110,7 +112,7 @@ struct Combo { std::vector<std::string> names; unsigned mask; };
 struct Config {
     Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare;
     Combo interrogatePad, killPad, helpPad, releasePad, throwPad, dragPad;
-    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons;
+    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons, nativePrompts = true;
     bool bodyDrag, dragClimb, dragLiving; float dragDistance;
     int scale; float softness;
     float reach; int height, across, size; u32 labelMs;
@@ -254,7 +256,7 @@ static void loadConfig(const std::string &userText) {
     cfg.reach = num("REACH");
     if (raw["BUTTONSTYLE"] != "COLOR" && raw["BUTTONSTYLE"] != "BW") bad("BUTTONSTYLE");
     cfg.monoButtons = raw["BUTTONSTYLE"] == "BW";
-    cfg.hud = num("SHOW") != 0; cfg.intro = num("INTRO") != 0;
+    cfg.hud = num("SHOW") != 0; cfg.nativePrompts = num("NATIVEPROMPTS") != 0; cfg.intro = num("INTRO") != 0;
     cfg.height = (int)num("HEIGHT"); cfg.across = (int)num("ACROSS"); cfg.size = (int)num("SIZE");
     cfg.labelMs = (u32)(num("LABELSECONDS") * 1000);
 }

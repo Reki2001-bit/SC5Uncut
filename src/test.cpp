@@ -11,7 +11,9 @@ int rd16(u32 a) { return rd8(a) | (rd8(a+1) << 8); }
 static void put(u32 a, u32 v, int n = 4) { for (int i = 0; i < n; i++) M[a+i] = (v >> (8*i)) & 255; }
 bool wr32(u32 a, u32 v) { put(a, v); return true; }
 bool patch8(u32 a, int v) { M[a] = v; return true; }
+static void (*DURING)() = NULL;            // runs in the middle of a memory search, like pump() in the plugin
 std::vector<u32> scanMem(const void *p, size_t n, bool, u32 align) {
+    if (DURING) DURING();
     std::vector<u32> out;
     for (auto &kv : M) {
         if (kv.first % align) continue;
@@ -79,7 +81,7 @@ int main() {
     in.buttons = 0x208; run(); in.buttons = 0; run(); assert(!interMode);
     { long n = dragPresses; in.buttons = 0x204; run(); run(); in.buttons = 0; run(); assert(dragPresses == n + 1 && !interMode); }
     printf("%s\n", helpText().c_str());
-    for (int i = 0; i < 200; i++) run(); assert(rd32(G1+0xA54) == 0x02000000);
+    run(); assert(rd32(G1+0xA54) == 0x02000000 && rd32(G2+0xA54) == 0x02000000);      // kill mode works at once
     in.buttons = 0x1000; run(); in.buttons = 0; run(); assert(calls.size() == 1);   // A does nothing normally
     // throw
     tap('X'); assert(sent.empty() && rd8(THROW_ADDR) == 0x33);        // no shield: nothing
@@ -101,12 +103,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74) == "MOD RELOADED");
-    assert(tap(0x70).find("CONVICTION UNCUT V1.1.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.2.0") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.1.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.1.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.1.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.1.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.2.0") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.2.0") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.2.0") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.2.0") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n[HUD]\r\nHeight=80\r\n");
@@ -203,5 +205,15 @@ int main() {
       for (uint32_t v : {0x03000042u, 0x800F0001u, 0x90E40000u, 0xA0E4080Eu, 0x04000004u, 0x800F0002u, 0x80E40001u, 0xA0E40004u, 0xA0E40005u, 0x0000FFFFu}) in3.push_back(v);
       assert(samplerNamed(in3, "sLightDepth") == 13 && samplerNamed(in3, "sNoise") == 14 && soften(in3, out3) && out3.size() == in3.size() + 4);
       assert(out3[out3.size() - 5] == 0x03000005 && out3[out3.size() - 2] == (0xA0000000 | SOFT_REG) && out3.back() == 0xFFFF); }
+    // F1 pressed and let go during a memory search still opens the help
+    loadConfig(""); INI = ""; helpOpen = introOn = introPending = false; memset(&in, 0, sizeof in); in.foreground = in.drawing = true; run();
+    DURING = [] {
+        DURING = NULL;
+        Input k; memset(&k, 0, sizeof k); k.foreground = k.drawing = true;
+        k.key[0x70] = true;  assert(quick(k).find("INTERROGATE MODE ON/OFF") != std::string::npos);
+        k.key[0x70] = false; quick(k);
+    };
+    in.key[0x74] = true; run(); in.key[0x74] = false; run();   // F5 searches memory
+    assert(!DURING && helpOpen);
     puts("ALL TESTS PASSED");
 }

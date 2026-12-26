@@ -147,7 +147,6 @@ static bool setInvisible(bool on) {
 static u32 sam = 0, sm = 0;
 static std::vector<u32> guards;
 static u32 flagged = 0, original = 0;
-static int grace = 0;
 
 static void unflag() {
     if (flagged && rd32(flagged) == GUARD_VT) wr32(flagged + 0xA54, original);
@@ -180,7 +179,6 @@ static u32 nearestGuard(float reach) {
     return best;
 }
 static void updateInterrogate(bool on, float reach) {
-    if (on) grace = 150; else if (grace > 0) grace--;
     if (interrogating()) return;              // keep the target flagged until it ends
     if (on && sam) {
         u32 g = nearestGuard(reach);
@@ -192,7 +190,7 @@ static void updateInterrogate(bool on, float reach) {
                 wr32(g + 0xA54, (original | 0x20) & ~0x10u);
             }
         }
-    } else if (flagged && grace == 0) unflag();
+    } else if (flagged) unflag();
 }
 static void release(const char *by, unsigned buttons) {
     if (rd8(DEFAULT_STATE_FUNC) != 0x8D || rd8(DEFAULT_STATE_FUNC + 1) != 0x41 || rd8(DEFAULT_STATE_FUNC + 2) != 0x2C) {

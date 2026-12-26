@@ -1,0 +1,130 @@
+// Shows the mod's prompts in the game's own button tips (bottom left), with the game's font, icons and fades.
+// Everything happens inside the game's own update of that panel, on its thread. If the game wants the slot, it gets it.
+// Addresses are for the Steam version. If the code there looks different, nothing is hooked and the mod draws its own text.
+static const u32 PANEL_VT = 0x011B4FD4, SET_TIP = 0x00DA302F, SHOW_TIP = 0x00DA31E1, SHOW_END = 0x00DA340A, PANEL_UPDATE = 0x00DA3410;
+struct GameText { const wchar_t *text; int length, room; void *allocator; int spare; };
+typedef void (__attribute__((thiscall)) *SetTip_t)(void *, int, GameText *, int);
+typedef void (__attribute__((thiscall)) *ShowTip_t)(void *, int, int);
+static SetTip_t oSetTip; static ShowTip_t oShowTip; extern "C" { void *oPanelUpdate; }
+static u32 g_panel = 0; static int g_slot = -1, g_shown = 0;         // g_shown: 0 = nothing of ours, else its place in WORDS
+static bool g_gameOwns = false, g_inside = false; static u32 g_pauseUntil = 0;
+static volatile u32 g_tipsAt = 0;                  // last time the game updated its panel
+
+// The icon in front of our words. The game asks ICON for the slot's own button; for our tip we answer with the mod's key.
+static const u32 ICON = 0x00DDE6C9, ASSIGN = 0x0040DBB2;
+typedef void *(__cdecl *Icon_t)(int, void *);
+typedef void (__attribute__((thiscall)) *Assign_t)(void *, const wchar_t *);
+static Icon_t oIcon; static wchar_t g_icon[400] = L"";
+static void *__cdecl hkIcon(int slot, void *result) {
+    void *r = oIcon(slot, result);
+    if (g_inside && slot == g_slot) ((Assign_t)(uintptr_t)ASSIGN)(result, g_icon);
+    return r;
+}
+// "[G] DRAG BODY" or "{RB}+{LEFT} DRAG BODY" -> the way the game itself writes keys and buttons
+static std::wstring iconFor(const char *t) {
+    static const std::map<std::string, int> joy = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
+    std::string out;
+    if (*t == '[') {
+        const char *e = strchr(t, ']'); if (!e) return L"";
+        std::string k(t + 1, e);
+        if (k == "MOUSE4" || k == "MOUSE5") out = std::string("<img src='") + (k == "MOUSE4" ? "MOUSE_SIDEBACK" : "MOUSE_SIDEFORWARD") + "' width='36' height='36' vspace='-8'>";
+        else out = "<font color='#D00000'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
+    }
+    while (*t == '{') {
+        const char *e = strchr(t, '}'); if (!e) break;
+        auto it = joy.find(std::string(t + 1, e)); if (it == joy.end()) break;
+        if (!out.empty()) out += "+";
+        out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
+        t = e + 1; if (*t == '+') t++;
+    }
+    return std::wstring(out.begin(), out.end());
+}
+
+// Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE MODE", L"KILL MODE"};
+static int tipFor(const char *line) {
+    std::string l = line; if (l.empty() || (l[0] != '[' && l[0] != '{') || l.find('\n') != std::string::npos) return 0;
+    for (int i = 1; i < 7; i++) {
+        std::string w = " " + std::string(WORDS[i], WORDS[i] + wcslen(WORDS[i]));
+        if (l.size() > w.size() && !l.compare(l.size() - w.size(), w.size(), w)) return i;
+    }
+    return 0;
+}
+
+static int slotNamed(u32 panel, const char *want) {
+    int n = (int)rd32(panel + 0x10); if (n < 1 || n > 20) return -1;
+    for (int i = 0; i < n; i++) {
+        std::string s; u32 at = rd32(panel + 0x128 + i * 0x58);
+        for (int k = 0; k < 60; k++) { int ch = rd16(at + k * 2); if (ch <= 0 || ch > 126) break; s += (char)ch; }
+        if (s == std::string("_root.") + want || rdstr(at) == std::string("_root.") + want) return i;
+    }
+    return -1;
+}
+static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
+    if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
+        g_gameOwns = true; g_shown = 0;
+    }
+    oSetTip(panel, slot, text, id);
+}
+static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state) {
+    if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
+        if (state) { g_gameOwns = true; g_shown = 0; }
+        else if (g_shown) return;                    // the game sees nothing of its own there and would hide ours
+        else g_gameOwns = false;
+    }
+    oShowTip(panel, slot, state);
+}
+extern "C" void __cdecl beforePanelUpdate(u32 panel) {
+    if (rd32(panel) != PANEL_VT || g_inside) return;
+    if (panel != g_panel) {
+        g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");
+        if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, using the mod's own text");
+    }
+    if (g_slot < 0) return;
+    g_tipsAt = GetTickCount();
+    char now[640]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
+    int want = cfg.nativePrompts ? tipFor(now) : 0;
+    u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + g_slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + g_slot * 4);
+    if (g_shown && !*state) { g_shown = 0;             // the game hid the whole panel
+        g_pauseUntil = GetTickCount() + 700; }
+    if (g_gameOwns && !*state) g_gameOwns = false;
+    if (rd32(panel + 0x818)) want = 0;               // the game forces a tip of its own
+    if (!g_shown && *state) return;                  // the game is using the slot
+    std::wstring icon = want ? iconFor(now) : L"";
+    if (want == 3 && now[0] == '[') icon = L"DIRECTION+" + icon;             // keyboard: move and press the throw key
+    bool newIcon = want && want == g_shown && icon != g_icon;                // changed between keyboard and controller
+    if ((want == g_shown && !newIcon) || g_gameOwns || (want && (int)(GetTickCount() - g_pauseUntil) < 0)) return;
+    g_inside = true;
+    if (want) {
+        GameText t = {WORDS[want], (int)wcslen(WORDS[want]) + 1, (int)wcslen(WORDS[want]) + 1, NULL, 0};
+        wcsncpy(g_icon, icon.c_str(), 399);
+        *id = 0; oSetTip((void *)(uintptr_t)panel, g_slot, &t, 0x7000 + want);
+        *id = 0;                                     // the game must never look up a number it does not know
+        oShowTip((void *)(uintptr_t)panel, g_slot, 1);
+    } else oShowTip((void *)(uintptr_t)panel, g_slot, 0);
+    g_inside = false;
+    g_shown = want;
+}
+// Runs our part first, then the game's update exactly as it was called, whatever its arguments are.
+extern "C" void hkPanelUpdate();
+__asm__(".globl _hkPanelUpdate\n_hkPanelUpdate:\n pushal\n pushfl\n cld\n subl $528, %esp\n leal 15(%esp), %eax\n andl $-16, %eax\n fxsave (%eax)\n"
+        " pushl %eax\n pushl %ecx\n call _beforePanelUpdate\n addl $4, %esp\n popl %eax\n fxrstor (%eax)\n addl $528, %esp\n popfl\n popal\n jmp *_oPanelUpdate\n");
+static bool calls(u32 at, u32 target) { return rd8(at) == 0xE8 && rd32(at + 1) + at + 5 == target; }
+static bool same(u32 at, const char *want, size_t n) { return readable(at, n) && !memcmp((void *)(uintptr_t)at, want, n); }
+static int hookTips() {
+    if (!same(SET_TIP, "\x55\x8B\xEC\x83\xEC\x78\x33\xC0\x53\x56\x8B\x75\x08\x57", 14) || !same(SHOW_TIP, "\x55\x8B\xEC\x83\xEC\x50\x53\x8B\x5D\x08\x85\xDB", 12)
+        || !same(SHOW_END, "\x5E\x5B\xC9\xC2\x08\x00", 6) || !same(PANEL_UPDATE, "\x55\x8D\x6C\x24\x8C\x81\xEC\xF4\x00\x00\x00\x53\x57\x8B\xD9", 15) || !calls(0x00DA3050, ICON) || !calls(0x00DA3088, ASSIGN)) return 0;
+    MH_STATUS st = MH_Initialize(); if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) return -1;
+    void *a = (void *)(uintptr_t)SET_TIP, *b = (void *)(uintptr_t)SHOW_TIP, *c = (void *)(uintptr_t)PANEL_UPDATE, *d = (void *)(uintptr_t)ICON;
+    if (MH_CreateHook(a, (void *)hkSetTip, (void **)&oSetTip) != MH_OK || MH_CreateHook(b, (void *)hkShowTip, (void **)&oShowTip) != MH_OK || MH_CreateHook(c, (void *)hkPanelUpdate, &oPanelUpdate) != MH_OK || MH_CreateHook(d, (void *)hkIcon, (void **)&oIcon) != MH_OK
+        || MH_EnableHook(d) != MH_OK || MH_EnableHook(a) != MH_OK || MH_EnableHook(b) != MH_OK || MH_EnableHook(c) != MH_OK) { MH_RemoveHook(d); MH_RemoveHook(c); MH_RemoveHook(b); MH_RemoveHook(a); return -1; }
+    return 1;
+}
+static DWORD WINAPI tipThread(LPVOID) {
+    while (!g_drawing) Sleep(200);
+    int r = 0; for (int i = 0; i < 60 && !(r = hookTips()); i++) Sleep(1000);
+    logLine(r > 0 ? "game prompts ready" : r ? "game prompts: hooking failed, using the mod's own text" : "game prompts: different game code, using the mod's own text");
+    return 0;
+}
+// NativePrompts=1: the game shows this line, so the mod does not draw it. The old text only steps in if the game's panel could not be used.
+static bool tipShows(const char *line) { return cfg.nativePrompts && g_tipsAt && tipFor(line); }

@@ -40,7 +40,8 @@ bool patch8(u32 a, int v) {
     return true;
 }
 static CRITICAL_SECTION g_scanLock;                // one memory search at a time, they share a buffer
-struct ScanLock { ScanLock() { EnterCriticalSection(&g_scanLock); } ~ScanLock() { LeaveCriticalSection(&g_scanLock); } };
+static void pump();                                // keeps keys and text alive while the mod's main thread searches
+struct ScanLock { ScanLock() { while (!TryEnterCriticalSection(&g_scanLock)) { pump(); Sleep(2); } } ~ScanLock() { LeaveCriticalSection(&g_scanLock); } };
 std::vector<u32> scanMem(const void *bytes, size_t n, bool writableOnly, u32 align) {
     ScanLock hold;
     const size_t CHUNK = 0x40000;
@@ -60,9 +61,10 @@ std::vector<u32> scanMem(const void *bytes, size_t n, bool writableOnly, u32 ali
         DWORD p = m.Protect & 0xFF;
         bool rw = p == PAGE_READWRITE || p == PAGE_WRITECOPY;
         bool rd = rw || p == PAGE_READONLY || p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE;
-        if (m.State != MEM_COMMIT || (m.Protect & PAGE_GUARD) || !(writableOnly ? rw : rd)) continue;
+        if (m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOCACHE | PAGE_WRITECOMBINE)) || !(writableOnly ? rw : rd)) continue;
         if (m.AllocationBase == (void *)g_self || m.AllocationBase == stack.AllocationBase || start == (uintptr_t)buf) continue;
         for (uintptr_t at = start; at < end; ) {
+            pump();
             size_t len = end - at < CHUNK ? end - at : CHUNK;
             SIZE_T got = 0;
             if (!ReadProcessMemory(GetCurrentProcess(), (void *)at, buf, len, &got) || got < n) break;
@@ -220,8 +222,28 @@ static DWORD WINAPI bodyRun(LPVOID) {
     }
 }
 
+static DWORD g_mainThread = 0;
+static void publish(const std::string &text) {
+    EnterCriticalSection(&g_lock);
+    snprintf(g_hud.text, sizeof g_hud.text, "%s", text.c_str());
+    g_hud.x = cfg.across; g_hud.y = cfg.height; g_hud.size = cfg.size; g_hud.mono = cfg.monoButtons;
+    LeaveCriticalSection(&g_lock);
+}
+static void pump() {
+    static DWORD last = 0;
+    if (GetCurrentThreadId() != g_mainThread || GetTickCount() - last < 10) return;
+    last = GetTickCount();
+    Input in;
+    readInput(in);
+    in.drawing = g_drawing;
+    publish(quick(in));
+}
+
+#include "tips.h"
+
 static DWORD WINAPI run(LPVOID) {
-    logLine("--- conviction_uncut v1.1.0 started ---");
+    g_mainThread = GetCurrentThreadId();
+    logLine("--- conviction_uncut v1.2.0 started ---");
     loadConfig(readIniText());
     installHooks();                             // first: the shadow map is made early
     for (const char *dll : {"xinput1_3.dll", "xinput9_1_0.dll", "xinput1_4.dll"}) {
@@ -230,15 +252,12 @@ static DWORD WINAPI run(LPVOID) {
     }
     lastTry = ticks();                          // give the game time to start
     if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
+    CreateThread(NULL, 0, tipThread, NULL, 0, NULL);
     Input in;
     while (true) {
         readInput(in);
         in.drawing = g_drawing;
-        std::string text = step(in);
-        EnterCriticalSection(&g_lock);
-        snprintf(g_hud.text, sizeof g_hud.text, "%s", text.c_str());
-        g_hud.x = cfg.across; g_hud.y = cfg.height; g_hud.size = cfg.size; g_hud.mono = cfg.monoButtons;
-        LeaveCriticalSection(&g_lock);
+        publish(step(in));
         Sleep(10);
     }
 }

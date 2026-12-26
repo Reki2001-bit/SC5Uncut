@@ -64,7 +64,7 @@ static std::string tag(const Bind &k, const Combo &c) {
     return k.key ? "[" + k.name + "] " : "";
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.1.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.2.0\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what) {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -136,9 +136,13 @@ static std::string screenText() {
     return "";
 }
 
-// call about every 10 ms; returns the on-screen text
-static std::string step(const Input &raw) {
-    Input in = raw;
+static bool tap(const Input &in, const Bind &b) {
+    bool now = keyHeld(in, b.key), fresh = b.key && now && !down[b.key & 255];
+    if (b.key) down[b.key & 255] = now;
+    return fresh;
+}
+// The keys that need no memory search, and the text. Also called during a search, so it must never start one.
+static std::string quick(Input &in) {
     if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = 0; in.lx = in.ly = in.rx = in.ry = 0; }
 
     // which device was used last, so prompts show the right buttons
@@ -146,13 +150,7 @@ static std::string step(const Input &raw) {
     else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key, cfg.drag.key})
         if (keyHeld(in, k)) { usingPad = false; break; }
 
-    auto tapped = [&](const Bind &b) {
-        bool now = keyHeld(in, b.key), fresh = b.key && now && !down[b.key & 255];
-        if (b.key) down[b.key & 255] = now;
-        return fresh;
-    };
-    if (tapped(cfg.reload)) { reload(false); say("MOD RELOADED"); }
-    else if (!samValid() && ticks() - lastTry > 5000) reload(true);   // checkpoint or new level
+    auto tapped = [&](const Bind &b) { return tap(in, b); };
 
     // the intro plays once, a few seconds after the game starts drawing
     if (in.drawing && !drawingSince) drawingSince = ticks();
@@ -167,10 +165,6 @@ static std::string step(const Input &raw) {
         if (!helpPadSince) helpPadSince = ticks();
         if (ticks() - helpPadSince >= 1000) { helpPadShown = true; introOn = helpOpen = false; }
     } else { helpPadSince = 0; helpPadShown = false; }        // let go: it fades out
-    if (tapped(cfg.god)) toggle("god", godOn, setGod, "GOD MODE");
-    if (tapped(cfg.invisible)) toggle("invisible", invisibleOn, setInvisible, "INVISIBLE");
-    if (tapped(cfg.h2h)) toggle("h2h", h2hOn, setH2H, "H2H CAMERA");
-
     bool soften = tapped(cfg.softer), compare = tapped(cfg.compare);
     if (soften && shadowsReady()) {
         float next = 1;
@@ -184,6 +178,20 @@ static std::string step(const Input &raw) {
     bool dragPad = padHeld(in, cfg.dragPad), dragKey = tapped(cfg.drag);
     if (cfg.bodyDrag && (dragKey || (dragPad && !wasDragPad))) dragPresses = dragPresses + 1;
     wasDragPad = dragPad;
+    return cfg.hud ? screenText() : "";
+}
+
+// call about every 10 ms; returns the on-screen text
+static std::string step(const Input &raw) {
+    Input in = raw;
+    quick(in);
+    auto tapped = [&](const Bind &b) { return tap(in, b); };
+    if (tapped(cfg.reload)) { reload(false); say("MOD RELOADED"); }
+    else if (!samValid() && ticks() - lastTry > 5000) reload(true);   // checkpoint or new level
+
+    if (tapped(cfg.god)) toggle("god", godOn, setGod, "GOD MODE");
+    if (tapped(cfg.invisible)) toggle("invisible", invisibleOn, setInvisible, "INVISIBLE");
+    if (tapped(cfg.h2h)) toggle("h2h", h2hOn, setH2H, "H2H CAMERA");
 
     // one press of the throw key: arm the throw and press melee for the player
     bool throwNow = keyHeld(in, cfg.throwKey.key);

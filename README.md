@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.1.0**
+Current version: **v1.2.0**
 
 ## H2H Real Comparison
 
@@ -50,9 +50,10 @@ The following comparison shows the original game behavior alongside the restored
 - **Invisibility** (F7)
 
 ### On-Screen Prompts
-- Prompts for interrogating, releasing, dragging and Force Throw.
+- Prompts for interrogating, releasing, dragging and Force Throw, shown with the game's own button prompts at the bottom left, in its own font and icons.
+- Prefer the mod's old text? Set `NativePrompts=0`.
 - Prompts switch between keyboard keys and controller icons depending on what you used last.
-- Controller icons in color, or black and white to match the game's UI.
+- The help list and the old text can show controller icons in color or in black and white.
 - Can be hidden completely for HUD-free play.
 
 ### Convenience
@@ -63,7 +64,7 @@ The following comparison shows the original game behavior alongside the restored
 
 ### Requirements
 
-- A PC copy of Tom Clancy's Splinter Cell: Conviction (made and tried with the Steam version on Linux/Proton).
+- A PC copy of Tom Clancy's Splinter Cell: Conviction (made with the Steam version on Linux/Proton, also tried on Windows).
 - The game running in DirectX 9.
 - A 32-bit ASI Loader named `version.dll`, such as [ThirteenAG's Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader).
 
@@ -76,7 +77,7 @@ The following comparison shows the original game behavior alongside the restored
 
 3. **Linux only:** set the Steam launch options to `WINEDLLOVERRIDES="version=n,b" %command%`
    - Together with FusionFix: `WINEDLLOVERRIDES="dinput8,version,Xidi.32=n,b" %command%`
-4. Updating from Uncut v1.0.0: replace the old `conviction_uncut.asi`. Your settings are kept.
+4. Updating from an earlier Uncut version: replace the old `conviction_uncut.asi`. Your settings are kept.
 5. If you used **H2H-RealRestored**, delete its `h2h_real.asi`; Uncut already includes it.
 6. If you used the separate shadow plugin, delete `conviction_shadows.asi`; Uncut now includes it and takes over its settings.
 7. Launch the game. The mod's credit appears a couple of seconds after startup.
@@ -112,10 +113,11 @@ The following comparison shows the original game behavior alongside the restored
 | `DragLiving` | `1` lets Sam also drag living guards he knocked down |
 | `Scale` | Shadow resolution, `1` (original) to `4` (needs a restart) |
 | `Softness` | Shadow blur, `1` (original) to `0.1` (sharpest) |
-| `ButtonStyle` | `COLOR` or `BW` controller icons |
+| `NativePrompts` | `1` shows prompts in the game's own style, bottom left; `0` uses the mod's old text |
+| `ButtonStyle` | `COLOR` or `BW` controller icons in the mod's own text |
 | `Show` | `0` hides all of the mod's on-screen text |
 | `Intro` | `0` skips the startup credit |
-| `Height`, `Across`, `Size` | Position and size of the text |
+| `Height`, `Across`, `Size` | Position and size of the mod's own text |
 | `LabelSeconds` | How long the mode label stays before fading |
 
 ## Background & Discovery
@@ -149,7 +151,8 @@ The plugin works by:
 - Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
 - Hooking the game's own ragdoll switch, so a living guard stays limp while he is held.
 - Enlarging the game's shadow map and scaling the blur in its shadow shaders, in memory.
-- Drawing its prompts through a Direct3D 9 hook using MinHook.
+- Putting its prompts into the game's own HUD, by hooking the functions that fill and fade its button prompts.
+- Drawing the help list, messages and the old text through a Direct3D 9 hook using MinHook.
 
 The plugin also writes `conviction_uncut.log` next to the game's executable for basic debugging information.
 

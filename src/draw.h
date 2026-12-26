@@ -4,18 +4,39 @@ static Hud g_hud = { "", 94, 50, 0, 0 };
 static CRITICAL_SECTION g_lock;
 static volatile bool g_drawing = false;
 
+static volatile bool g_viaEndScene = false;    // the Present hook went quiet: draw after EndScene instead
+static bool g_inDraw = false;
+static bool tipShows(const char *line);          // tips.h: the game itself shows this line
+static volatile LONG g_sincePresent = 0;       // EndScenes since the last Present we saw
+
+// Each drawing problem goes in the log once.
+static void hudFail(int id, const char *what, HRESULT hr) {
+    static unsigned told = 0;
+    if (told & (1u << id)) return;
+    told |= 1u << id;
+    char b[120]; snprintf(b, sizeof b, "HUD: %s failed, hr=%08lX", what, (unsigned long)hr); logLine(b);
+}
+
 struct Vtx { float x, y, z, rhw; DWORD color; float u, v; };
 
 static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DTexture9 *tex,
                      int x, int y, int w, int h, int alpha) {
     IDirect3DStateBlock9 *sb = NULL;
-    if (FAILED(dev->CreateStateBlock(D3DSBT_ALL, &sb))) return;
-    IDirect3DSurface9 *oldRT = NULL, *oldDS = NULL;
-    dev->GetRenderTarget(0, &oldRT);
+    HRESULT hr = dev->CreateStateBlock(D3DSBT_ALL, &sb);
+    if (FAILED(hr)) { hudFail(0, "CreateStateBlock", hr); return; }
+    IDirect3DSurface9 *oldRT[4] = {}, *oldDS = NULL;
+    D3DCAPS9 caps = {};
+    dev->GetDeviceCaps(&caps);
+    DWORD targets = caps.NumSimultaneousRTs < 4 ? caps.NumSimultaneousRTs : 4;
+    for (DWORD i = 0; i < targets; i++) dev->GetRenderTarget(i, &oldRT[i]);
     dev->GetDepthStencilSurface(&oldDS);
-    dev->SetRenderTarget(0, bb);
+    // Windows refuses to draw if a leftover target or depth buffer does not match the screen
+    for (DWORD i = 1; i < targets; i++) if (oldRT[i]) dev->SetRenderTarget(i, NULL);
     dev->SetDepthStencilSurface(NULL);
-    if (SUCCEEDED(dev->BeginScene())) {
+    if (FAILED(hr = dev->SetRenderTarget(0, bb))) hudFail(1, "SetRenderTarget", hr);
+    hr = dev->BeginScene();
+    if (FAILED(hr)) hudFail(2, "BeginScene", hr);
+    else {
         D3DVIEWPORT9 vp; D3DSURFACE_DESC d; bb->GetDesc(&d);
         vp.X = vp.Y = 0; vp.Width = d.Width; vp.Height = d.Height; vp.MinZ = 0; vp.MaxZ = 1;
         dev->SetViewport(&vp);
@@ -28,8 +49,12 @@ static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DText
             {D3DRS_SEPARATEALPHABLENDENABLE, FALSE}, {D3DRS_ALPHATESTENABLE, FALSE},
             {D3DRS_SCISSORTESTENABLE, FALSE}, {D3DRS_STENCILENABLE, FALSE},
             {D3DRS_FOGENABLE, FALSE}, {D3DRS_SRGBWRITEENABLE, FALSE},
-            {D3DRS_FILLMODE, D3DFILL_SOLID}, {D3DRS_COLORWRITEENABLE, 0x0F} };
+            {D3DRS_FILLMODE, D3DFILL_SOLID}, {D3DRS_COLORWRITEENABLE, 0x0F},
+            {D3DRS_CLIPPLANEENABLE, 0}, {D3DRS_WRAP0, 0}, {D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF},
+            {D3DRS_SHADEMODE, D3DSHADE_GOURAUD}, {D3DRS_SPECULARENABLE, FALSE},
+            {D3DRS_ADAPTIVETESS_X, 0}, {D3DRS_ADAPTIVETESS_Y, 0} };   // the last two: driver tricks (depth bounds, alpha to coverage)
         for (auto &r : rs) dev->SetRenderState(r.k, r.v);
+        for (UINT i = 0; i < 4; i++) dev->SetStreamSourceFreq(i, 1);      // no leftover instancing
         dev->SetTexture(0, tex);
         dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
@@ -49,13 +74,14 @@ static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DText
         float l = x - 0.5f, t = y - 0.5f, r = l + w, b = t + h;
         DWORD c = D3DCOLOR_ARGB(alpha, 255, 255, 255);
         Vtx q[4] = { {l,t,0,1,c,0,0}, {r,t,0,1,c,1,0}, {l,b,0,1,c,0,1}, {r,b,0,1,c,1,1} };
-        dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(Vtx));
+        hr = dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(Vtx));
+        if (FAILED(hr)) hudFail(3, "DrawPrimitiveUP", hr);
         dev->EndScene();
     }
-    dev->SetRenderTarget(0, oldRT);
+    for (DWORD i = 0; i < targets; i++) if (oldRT[i]) dev->SetRenderTarget(i, oldRT[i]);
     dev->SetDepthStencilSurface(oldDS);
     sb->Apply(); sb->Release();
-    if (oldRT) oldRT->Release();
+    for (auto *s : oldRT) if (s) s->Release();
     if (oldDS) oldDS->Release();
 }
 
@@ -75,6 +101,7 @@ static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
     int hudX = g_hud.x, hudY = g_hud.y, hudSize = g_hud.size, hudMono = g_hud.mono;
     LeaveCriticalSection(&g_lock);
     text[sizeof text - 1] = 0;
+    if (tipShows(text)) text[0] = 0;
     DWORD now = GetTickCount();
 
     int alpha = 255;
@@ -91,7 +118,7 @@ static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
     }
 
     D3DSURFACE_DESC d;
-    if (FAILED(bb->GetDesc(&d))) return;
+    if (FAILED(bb->GetDesc(&d))) { hudFail(8, "GetDesc", E_FAIL); return; }
     int px = hudSize > 0 ? hudSize : (int)d.Height / 360;   // 0 = automatic
     if (px < 1) px = 1;
     if (px > 20) px = 20;
@@ -101,12 +128,15 @@ static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
         std::vector<unsigned> pix;
         g_monoButtons = hudMono != 0;
         rasterBlock(last, px, tw, th, pix);
-        if (pix.empty()) return;
-        if (FAILED(dev->CreateTexture(tw, th, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, NULL))) {
-            tex = NULL; return;
+        if (pix.empty()) { hudFail(9, "making the text picture", E_FAIL); return; }
+        HRESULT hr = dev->CreateTexture(tw, th, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, NULL);
+        if (FAILED(hr)) {                      // D3D9Ex devices on Windows have no managed textures
+            hudFail(4, "managed texture", hr);
+            hr = dev->CreateTexture(tw, th, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tex, NULL);
         }
+        if (FAILED(hr)) { hudFail(5, "CreateTexture", hr); tex = NULL; return; }
         D3DLOCKED_RECT lr;
-        if (FAILED(tex->LockRect(0, &lr, NULL, 0))) return;
+        if (FAILED(hr = tex->LockRect(0, &lr, NULL, 0))) { hudFail(6, "LockRect", hr); return; }
         for (int y = 0; y < th; y++)
             memcpy((char *)lr.pBits + y * lr.Pitch, &pix[y * tw], tw * 4);
         tex->UnlockRect(0);
@@ -123,7 +153,9 @@ static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
     if (x < 0) x = 0;
     if (y > (int)d.Height - th) y = (int)d.Height - th;
     if (y < 0) y = 0;
+    g_inDraw = true;
     drawQuad(dev, bb, tex, x, y, tw, th, alpha);
+    g_inDraw = false;
 }
 
 typedef HRESULT (WINAPI *Present_t)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
@@ -134,7 +166,10 @@ static bool g_inPresent = false;
 
 static HRESULT WINAPI hkPresent(IDirect3DDevice9 *dev, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     IDirect3DSurface9 *bb = NULL;
-    if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb))) {
+    g_sincePresent = 0; g_viaEndScene = false;
+    HRESULT got = dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+    if (FAILED(got)) hudFail(7, "GetBackBuffer", got);
+    else {
         drawText(dev, bb);
         bb->Release();
     }
@@ -146,6 +181,7 @@ static HRESULT WINAPI hkPresent(IDirect3DDevice9 *dev, const RECT *a, const RECT
 
 static HRESULT WINAPI hkSwapPresent(IDirect3DSwapChain9 *sc, const RECT *a, const RECT *b, HWND w, const RGNDATA *r, DWORD fl) {
     if (!g_inPresent) {
+        g_sincePresent = 0; g_viaEndScene = false;
         IDirect3DDevice9 *dev = NULL;
         IDirect3DSurface9 *bb = NULL;
         if (SUCCEEDED(sc->GetDevice(&dev))) {
@@ -157,6 +193,26 @@ static HRESULT WINAPI hkSwapPresent(IDirect3DSwapChain9 *sc, const RECT *a, cons
         }
     }
     return oSwapPresent(sc, a, b, w, r, fl);
+}
+
+typedef HRESULT (WINAPI *EndScene_t)(IDirect3DDevice9*);
+static EndScene_t oEndScene;
+static HRESULT WINAPI hkEndScene(IDirect3DDevice9 *dev) {
+    HRESULT hr = oEndScene(dev);
+    if (g_inDraw) return hr;
+    if (!g_viaEndScene && InterlockedIncrement(&g_sincePresent) > 60) {   // no frame needs that many
+        g_viaEndScene = true;
+        static bool told = false;
+        if (!told) { told = true; logLine("HUD: Present hook bypassed by another program, drawing after EndScene instead"); }
+    }
+    if (!g_viaEndScene || FAILED(hr)) return hr;
+    IDirect3DSurface9 *rt = NULL, *bb = NULL;
+    dev->GetRenderTarget(0, &rt);
+    dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+    if (bb && rt == bb) drawText(dev, bb);     // only when the game was drawing on the screen itself
+    if (rt) rt->Release();
+    if (bb) bb->Release();
+    return hr;
 }
 
 static bool installHooks() {
@@ -191,6 +247,7 @@ static bool installHooks() {
     if (MH_Initialize() != MH_OK) { logLine("MinHook init failed"); return false; }
     MH_CreateHook(present, (void *)hkPresent, (void **)&oPresent);
     if (swapPresent) MH_CreateHook(swapPresent, (void *)hkSwapPresent, (void **)&oSwapPresent);
+    if (MH_CreateHook(table[42], (void *)hkEndScene, (void **)&oEndScene) != MH_OK) logLine("HUD: could not hook EndScene");
     hookShadows(table);
     logLine(MH_EnableHook(MH_ALL_HOOKS) == MH_OK ? "hooks on" : "hooking failed");
     return true;
