@@ -103,12 +103,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74) == "MOD RELOADED");
-    assert(tap(0x70).find("CONVICTION UNCUT V1.2.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.3.0") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.2.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.2.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.2.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.2.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.3.0") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.3.0") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.3.0") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.3.0") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n[HUD]\r\nHeight=80\r\n");

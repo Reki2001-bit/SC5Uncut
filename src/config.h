@@ -1,7 +1,7 @@
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
 "; ==========================================================\r\n"
-";  SPLINTER CELL: CONVICTION - UNCUT v1.2.0\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.3.0\r\n"
 ";  Edit a value, save this file, then press F5 in the game.\r\n"
 ";  Delete this file to get the default settings back.\r\n"
 "; ==========================================================\r\n"
@@ -71,6 +71,15 @@ static const char *DEFAULT_INI =
 "; 1 = yes, 0 = only bodies\r\n"
 "DragLiving=0\r\n"
 "\r\n"
+"[Lights]\r\n"
+"; Mark lights and shoot them with Mark & Execute, as in the E3 2009 version: 1 = yes, 0 = only what the game allows\r\n"
+"MarkLights=1\r\n"
+"; Sound when a light is marked: 1 = the E3 2009 sound if you have its files (see the README), otherwise the guard sound\r\n"
+"; 2 = always the guard sound, 0 = none\r\n"
+"LightSound=1\r\n"
+"; Volume of the E3 sound, 0 to 100. It does not follow the game's own volume setting\r\n"
+"LightVolume=8\r\n"
+"\r\n"
 "[Shadows]\r\n"
 "; The game's own look:             Scale=1   Softness=1\r\n"
 "; Recommended sharp shadows:       Scale=4   Softness=0.4\r\n"
@@ -115,6 +124,7 @@ struct Config {
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons, nativePrompts = true;
     bool bodyDrag, dragClimb, dragLiving; float dragDistance;
     int scale; float softness;
+    bool markLights = true; int lightSound = 1, lightVolume = 8;
     float reach; int height, across, size; u32 labelMs;
 };
 static Config cfg;
@@ -247,6 +257,10 @@ static void loadConfig(const std::string &userText) {
     if (!(cfg.dragDistance >= 2)) cfg.dragDistance = 2;
     if (cfg.dragDistance > 20) cfg.dragDistance = 20;
     cfg.dragLiving = num("DRAGLIVING") != 0;
+    cfg.markLights = num("MARKLIGHTS") != 0;
+    int sound = (int)num("LIGHTSOUND"), volume = (int)num("LIGHTVOLUME");
+    if (sound < 0 || sound > 2) { bad("LIGHTSOUND"); sound = 1; }
+    cfg.lightSound = sound; cfg.lightVolume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
     cfg.scale = (int)num("SCALE");
     if (cfg.scale < 1 || cfg.scale > 4) { bad("SCALE"); cfg.scale = 1; }
     float soft = num("SOFTNESS");

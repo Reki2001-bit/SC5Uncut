@@ -1,4 +1,7 @@
 build/
+uncut_sounds/
+*.wav
+*.xma
 *.o
 *.asi
 *.log

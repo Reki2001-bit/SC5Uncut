@@ -64,7 +64,7 @@ static std::string tag(const Bind &k, const Combo &c) {
     return k.key ? "[" + k.name + "] " : "";
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.2.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.3.0\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what) {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {

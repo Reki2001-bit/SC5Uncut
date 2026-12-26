@@ -74,7 +74,9 @@ static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state
     }
     oShowTip(panel, slot, state);
 }
+static void (*volatile g_eachFrame)() = NULL;          // runs on the game's own thread, once per HUD update
 extern "C" void __cdecl beforePanelUpdate(u32 panel) {
+    if (g_eachFrame) g_eachFrame();
     if (rd32(panel) != PANEL_VT || g_inside) return;
     if (panel != g_panel) {
         g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");

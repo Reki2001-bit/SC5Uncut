@@ -1,6 +1,7 @@
 // Splinter Cell: Conviction mods, single player. Changes memory only.
 #include <windows.h>
 #include <d3d9.h>
+#include <algorithm>
 #include "MinHook.h"
 #include "raster.h"
 #include "core.h"
@@ -16,17 +17,31 @@ void logLine(const char *s) {
 #include "draw.h"
 
 // ------------------------------------------------------------------ memory
-static bool readable(u32 a, u32 n) { return a >= 0x10000 && !IsBadReadPtr((const void *)(uintptr_t)a, n); }
+// Touching the guard page at the end of another thread's stack ends the game (Wine), so ask about a page before looking at it.
+// The answer is kept for a moment, asking every time would be slow.
+static bool pageOk(u32 a) {
+    struct Known { u32 page, at; bool ok; };
+    static __thread Known known[64];
+    u32 page = a >> 12, now = GetTickCount();
+    Known &k = known[page & 63];
+    if (k.page != page || now - k.at > 100) {
+        MEMORY_BASIC_INFORMATION m;
+        k.ok = VirtualQuery((void *)(uintptr_t)a, &m, sizeof m) == sizeof m && m.State == MEM_COMMIT && !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS));
+        k.page = page; k.at = now;
+    }
+    return k.ok;
+}
+static bool readable(u32 a, u32 n) { return a >= 0x10000 && pageOk(a) && pageOk(a + n - 1) && !IsBadReadPtr((const void *)(uintptr_t)a, n); }
 u32 rd32(u32 a) { u32 v = 0; if (readable(a, 4)) memcpy(&v, (void *)(uintptr_t)a, 4); return v; }
 int rd16(u32 a) { short v = 0; if (readable(a, 2)) memcpy(&v, (void *)(uintptr_t)a, 2); return v; }
 int rd8(u32 a) { return readable(a, 1) ? *(volatile unsigned char *)(uintptr_t)a : -1; }
 bool wr32(u32 a, u32 v) {
-    if (a < 0x10000 || IsBadWritePtr((void *)(uintptr_t)a, 4)) return false;
+    if (a < 0x10000 || !pageOk(a) || !pageOk(a + 3) || IsBadWritePtr((void *)(uintptr_t)a, 4)) return false;
     memcpy((void *)(uintptr_t)a, &v, 4);
     return true;
 }
 bool wr8(u32 a, int v) {
-    if (a < 0x10000 || IsBadWritePtr((void *)(uintptr_t)a, 1)) return false;
+    if (a < 0x10000 || !pageOk(a) || IsBadWritePtr((void *)(uintptr_t)a, 1)) return false;
     *(volatile unsigned char *)(uintptr_t)a = (unsigned char)v;
     return true;
 }
@@ -54,10 +69,13 @@ std::vector<u32> scanMem(const void *bytes, size_t n, bool writableOnly, u32 ali
     MEMORY_BASIC_INFORMATION stack;
     VirtualQuery(&here, &stack, sizeof stack);
     MEMORY_BASIC_INFORMATION m;
+    void *stackOf = NULL;                       // other threads' stacks have a guard page below them: nothing of the game's in there
     for (uintptr_t a = 0x10000; VirtualQuery((void *)a, &m, sizeof m) == sizeof m; ) {
         uintptr_t start = (uintptr_t)m.BaseAddress, end = start + m.RegionSize;
         if (end <= a) break;
         a = end;
+        if (m.State == MEM_COMMIT && (m.Protect & PAGE_GUARD)) stackOf = m.AllocationBase;
+        if (stackOf && m.AllocationBase == stackOf) continue;
         DWORD p = m.Protect & 0xFF;
         bool rw = p == PAGE_READWRITE || p == PAGE_WRITECOPY;
         bool rd = rw || p == PAGE_READONLY || p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE;
@@ -240,10 +258,11 @@ static void pump() {
 }
 
 #include "tips.h"
+#include "lights.h"
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.2.0 started ---");
+    logLine("--- conviction_uncut v1.3.0 started ---");
     loadConfig(readIniText());
     installHooks();                             // first: the shadow map is made early
     for (const char *dll : {"xinput1_3.dll", "xinput9_1_0.dll", "xinput1_4.dll"}) {
@@ -253,6 +272,7 @@ static DWORD WINAPI run(LPVOID) {
     lastTry = ticks();                          // give the game time to start
     if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
     CreateThread(NULL, 0, tipThread, NULL, 0, NULL);
+    CreateThread(NULL, 0, lightThread, NULL, 0, NULL);
     Input in;
     while (true) {
         readInput(in);

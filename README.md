@@ -1,12 +1,12 @@
 # Splinter Cell: Conviction – Uncut
 
-**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, body dragging, guard interrogations, sharper shadows and its own on-screen prompts.**
+**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging, guard interrogations, sharper shadows and its own on-screen prompts.**
 
-This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight. It changes memory only; no game files are modified.
+This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight. It changes memory only; no game files are modified.
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.2.0**
+Current version: **v1.3.0**
 
 ## H2H Real Comparison
 
@@ -33,6 +33,10 @@ The following comparison shows the original game behavior alongside the restored
 ### Force Throw
 - Throw your human shield clear without smashing their head into a nearby wall, so no more unwanted contextual hits.
 - Keyboard: a single key press. Controller: hold LB and press melee (B).
+
+### Mark & Execute Lights
+- Mark working lights and shoot them out with Mark & Execute, as in the E3 2009 prototype. Works together with guards.
+- Marking a light plays the game's guard mark sound. The prototype had its own sound for this, which is [optional](#optional-the-e3-sound-for-marking-lights).
 
 ### Sharper Shadows
 - Raises the resolution of the game's soft shadows up to four times and lets you reduce their blur.
@@ -82,6 +86,18 @@ The following comparison shows the original game behavior alongside the restored
 6. If you used the separate shadow plugin, delete `conviction_shadows.asi`; Uncut now includes it and takes over its settings.
 7. Launch the game. The mod's credit appears a couple of seconds after startup.
 
+### Optional: the E3 sound for marking lights
+
+The retail game still lists the prototype's sounds for marking objects, but their audio was removed. If you have your own copy of the **May 29, 2009 E3 prototype**, you can get them from it. They are not included here and can't be.
+
+1. Install [Python](https://www.python.org) 3.8 or newer and [ffmpeg](https://ffmpeg.org) (on Windows you can also put `ffmpeg.exe` next to the script).
+2. If your copy is a disc image or an archive, unpack it.
+3. Run [`tools/extract_e3_sounds.py`](tools/extract_e3_sounds.py) (also in the release zip) with the prototype's folder and the folder of `conviction_game.exe`:
+
+   `python extract_e3_sounds.py "path/to/prototype" "path/to/Splinter Cell Conviction/src/system"`
+
+4. Restart the game. Uncut finds the new `uncut_sounds` folder by itself. Change how loud it is with `LightVolume`.
+
 ### Controls
 
 | Action | Keyboard | Controller |
@@ -111,6 +127,9 @@ The following comparison shows the original game behavior alongside the restored
 | `DragDistance` | How far away a stuck body can be before Sam lets go, in metres |
 | `DragClimb` | `0` makes Sam let go when he climbs |
 | `DragLiving` | `1` lets Sam also drag living guards he knocked down |
+| `MarkLights` | `0` turns marking lights off |
+| `LightSound` | `1` E3 sound if you have it, otherwise the guard sound; `2` always the guard sound; `0` none |
+| `LightVolume` | Volume of the E3 sound, `0` to `100`. It doesn't follow the game's volume setting |
 | `Scale` | Shadow resolution, `1` (original) to `4` (needs a restart) |
 | `Softness` | Shadow blur, `1` (original) to `0.1` (sharpest) |
 | `NativePrompts` | `1` shows prompts in the game's own style, bottom left; `0` uses the mod's old text |
@@ -150,6 +169,8 @@ The plugin works by:
 - Patching one byte of game code in memory while a Force Throw is active.
 - Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
 - Hooking the game's own ragdoll switch, so a living guard stays limp while he is held.
+- Hooking the check that decides what can be marked, so it accepts lights that still work.
+- Adding a "shoot the light" action next to each "shoot the trap" action in the game's own list, in memory. Those for lights are switched off in the retail game.
 - Enlarging the game's shadow map and scaling the blur in its shadow shaders, in memory.
 - Putting its prompts into the game's own HUD, by hooking the functions that fill and fade its button prompts.
 - Drawing the help list, messages and the old text through a Direct3D 9 hook using MinHook.
