@@ -1,7 +1,7 @@
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
 "; ==========================================================\r\n"
-";  SPLINTER CELL: CONVICTION - UNCUT v1.3.0\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.4.0\r\n"
 ";  Edit a value, save this file, then press F5 in the game.\r\n"
 ";  Delete this file to get the default settings back.\r\n"
 "; ==========================================================\r\n"
@@ -30,9 +30,13 @@ static const char *DEFAULT_INI =
 "; Force throw, controller: hold this and press B\r\n"
 "ThrowPad=LB\r\n"
 "\r\n"
-"; Drag a body. Press again to let go\r\n"
+"; Drag a body: tap. Tap again to let go\r\n"
 "Drag=G\r\n"
 "DragPad=RB+LEFT\r\n"
+"; Carry a body: hold the Drag key instead of tapping it. While carrying, tap it to put him down\r\n"
+"; Throw the body you carry\r\n"
+"CarryThrow=C\r\n"
+"CarryThrowPad=B\r\n"
 "\r\n"
 "; Reload this file\r\n"
 "Reload=F5\r\n"
@@ -70,6 +74,12 @@ static const char *DEFAULT_INI =
 "; Also drag living guards you knocked down, for example by sliding into them. They get up when you let go\r\n"
 "; 1 = yes, 0 = only bodies\r\n"
 "DragLiving=0\r\n"
+"; Drag bodies only while crouched: 1 = yes, 0 = always\r\n"
+"DragCrouched=0\r\n"
+"; Carry bodies on the shoulder: 1 = on, 0 = off. Needs the animations from your own Splinter Cell: Blacklist (see the README)\r\n"
+"BodyCarry=1\r\n"
+"; How long to hold the Drag key to carry, in seconds (0.2 to 2)\r\n"
+"CarryHold=0.5\r\n"
 "\r\n"
 "[Lights]\r\n"
 "; Mark lights and shoot them with Mark & Execute, as in the E3 2009 version: 1 = yes, 0 = only what the game allows\r\n"
@@ -119,10 +129,10 @@ static const char *DEFAULT_INI =
 struct Bind { std::string name; int key; };                 // key 0 = none
 struct Combo { std::vector<std::string> names; unsigned mask; };
 struct Config {
-    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare;
-    Combo interrogatePad, killPad, helpPad, releasePad, throwPad, dragPad;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, carryThrow;
+    Combo interrogatePad, killPad, helpPad, releasePad, throwPad, dragPad, carryThrowPad;
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons, nativePrompts = true;
-    bool bodyDrag, dragClimb, dragLiving; float dragDistance;
+    bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
     float reach; int height, across, size; u32 labelMs;
@@ -256,7 +266,9 @@ static void loadConfig(const std::string &userText) {
     cfg.dragDistance = num("DRAGDISTANCE");
     if (!(cfg.dragDistance >= 2)) cfg.dragDistance = 2;
     if (cfg.dragDistance > 20) cfg.dragDistance = 20;
-    cfg.dragLiving = num("DRAGLIVING") != 0;
+    cfg.dragLiving = num("DRAGLIVING") != 0; cfg.dragCrouched = num("DRAGCROUCHED") != 0; cfg.bodyCarry = num("BODYCARRY") != 0;
+    cfg.carryThrow = key("CARRYTHROW"); cfg.carryThrowPad = pad("CARRYTHROWPAD");
+    float hold = num("CARRYHOLD"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;
     int sound = (int)num("LIGHTSOUND"), volume = (int)num("LIGHTVOLUME");
     if (sound < 0 || sound > 2) { bad("LIGHTSOUND"); sound = 1; }

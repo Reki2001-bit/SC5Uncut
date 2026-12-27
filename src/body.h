@@ -68,13 +68,16 @@ static void logEnd(const char *why) {
     dragLine("drag end: %s, after %.1f s, %s, furthest from the hand %.2f m, Sam: %s", why, (ticks() - drag.grabbedAt) / 1000.0,
              alive ? "alive" : "dead", dlog.lag, dlog.state.c_str());
 }
+#include "shoulder.h"
 static void letGo(const char *why) {
-    logEnd(why);
+    logEnd(why); if (shoulder) sh_ended = true; shoulder = false; sh_throw = false; sho.since = 0; sh_put = false; sh_pick = sh_pickAsk = sh_heave = false; ghostOn = false;
     heldRag = 0;                                     // from here on the game may steer him again
     if (drag.part && drag.landedMode && rd32(drag.owner) == GUARD_VT && guardAlive(drag.owner)) setRagdoll(drag.owner, drag.landedMode, 1);
     drag.part = drag.owner = 0; drag.landedMode = 0; dragging = bodyNear = false;
 }
-static void forgetBodies() { logEnd("Sam is gone (loading?)"); heldRag = 0; drag.part = drag.owner = 0; drag.landedMode = 0; drag.limp.clear(); dragging = bodyNear = false; }
+static void forgetBodies() {
+    if (shoulder) sh_ended = true;
+    shoulder = sh_throw = sh_put = sh_pick = sh_pickAsk = sh_heave = sho.thrown = false; ghostOn = false; logEnd("Sam is gone (loading?)"); heldRag = 0; drag.part = drag.owner = 0; drag.landedMode = 0; drag.limp.clear(); dragging = bodyNear = false; }
 
 // every few milliseconds; pressed = the drag key was just pressed
 static void bodyStep(u32 me, const std::vector<u32> &all, bool pressed) {
@@ -130,6 +133,7 @@ static void bodyStep(u32 me, const std::vector<u32> &all, bool pressed) {
         if (guardDown(g) || left > 0 || now - drag.limp[g] < 1000) drag.lastDown = now;
         else if (now - drag.lastDown > 200) { letGo("he got up"); return; }
     } else { heldRag = 0; drag.landedMode = 0; }
+    if (shoulder) { if (shoulderPull(me, g, now)) return; } else sho.since = 0;
     // follow the hand, and match its speed so that the body does not lag behind
     V3 goal = handAt(me, drag.side), move = {0, 0, 0};
     if (!drag.pastCount || now - drag.pastTime[(drag.pastCount - 1) & 15] >= 8) {

@@ -7,7 +7,7 @@ typedef void (__attribute__((thiscall)) *SetTip_t)(void *, int, GameText *, int)
 typedef void (__attribute__((thiscall)) *ShowTip_t)(void *, int, int);
 static SetTip_t oSetTip; static ShowTip_t oShowTip; extern "C" { void *oPanelUpdate; }
 static u32 g_panel = 0; static int g_slot = -1, g_shown = 0;         // g_shown: 0 = nothing of ours, else its place in WORDS
-static bool g_gameOwns = false, g_inside = false; static u32 g_pauseUntil = 0;
+static int g_iconSlot = -1; static bool g_gameOwns = false, g_inside = false; static u32 g_pauseUntil = 0;
 static volatile u32 g_tipsAt = 0;                  // last time the game updated its panel
 
 // The icon in front of our words. The game asks ICON for the slot's own button; for our tip we answer with the mod's key.
@@ -17,13 +17,13 @@ typedef void (__attribute__((thiscall)) *Assign_t)(void *, const wchar_t *);
 static Icon_t oIcon; static wchar_t g_icon[400] = L"";
 static void *__cdecl hkIcon(int slot, void *result) {
     void *r = oIcon(slot, result);
-    if (g_inside && slot == g_slot) ((Assign_t)(uintptr_t)ASSIGN)(result, g_icon);
+    if (g_inside && slot == g_iconSlot) ((Assign_t)(uintptr_t)ASSIGN)(result, g_icon);
     return r;
 }
 // "[G] DRAG BODY" or "{RB}+{LEFT} DRAG BODY" -> the way the game itself writes keys and buttons
 static std::wstring iconFor(const char *t) {
     static const std::map<std::string, int> joy = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
-    std::string out;
+    std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
     if (*t == '[') {
         const char *e = strchr(t, ']'); if (!e) return L"";
         std::string k(t + 1, e);
@@ -37,18 +37,24 @@ static std::wstring iconFor(const char *t) {
         out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
         t = e + 1; if (*t == '+') t++;
     }
+    if (!out.empty()) out = hold + out;
     return std::wstring(out.begin(), out.end());
 }
 
 // Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
-static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE MODE", L"KILL MODE"};
-static int tipFor(const char *line) {
-    std::string l = line; if (l.empty() || (l[0] != '[' && l[0] != '{') || l.find('\n') != std::string::npos) return 0;
-    for (int i = 1; i < 7; i++) {
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE MODE", L"KILL MODE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY"};
+static int tipOne(const std::string &l) {
+    size_t k = l.compare(0, 5, "HOLD ") ? 0 : 5; if (l.size() <= k || (l[k] != '[' && l[k] != '{')) return 0;
+    for (int i = 1; i < (int)(sizeof WORDS / sizeof *WORDS); i++) {
         std::string w = " " + std::string(WORDS[i], WORDS[i] + wcslen(WORDS[i]));
         if (l.size() > w.size() && !l.compare(l.size() - w.size(), w.size(), w)) return i;
     }
     return 0;
+}
+// one or two lines of keys and words; anything else (the help, messages) is drawn by the mod itself
+static int tipFor(const char *text, bool second = false) {
+    std::string l = text; size_t cut = l.find('\n'); if (cut == std::string::npos) return second ? 0 : tipOne(l);
+    int a = tipOne(l.substr(0, cut)), b = tipOne(l.substr(cut + 1)); return !a || !b ? 0 : second ? b : a;
 }
 
 static int slotNamed(u32 panel, const char *want) {
@@ -60,10 +66,15 @@ static int slotNamed(u32 panel, const char *want) {
     }
     return -1;
 }
+// The second line has a slot of its own (D-pad right), just above the first.
+struct Line { const char *name; int slot; bool shown, owns; std::wstring icon, text; };
+static Line g_lines[1] = {{"HudDPadRightButton", -1}};
+static Line *lineAt(void *panel, int slot) { if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
 static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
     if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
         g_gameOwns = true; g_shown = 0;
     }
+    if (Line *l = lineAt(panel, slot)) { l->owns = true; l->shown = false; }
     oSetTip(panel, slot, text, id);
 }
 static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state) {
@@ -72,7 +83,27 @@ static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state
         else if (g_shown) return;                    // the game sees nothing of its own there and would hide ours
         else g_gameOwns = false;
     }
+    if (Line *l = lineAt(panel, slot)) { if (state) { l->owns = true; l->shown = false; } else if (l->shown) return; else l->owns = false; }
     oShowTip(panel, slot, state);
+}
+static void showLines(u32 panel, const char *now) {
+    for (int i = 0; i < 1; i++) {
+        Line &l = g_lines[i]; if (l.slot < 0) continue;
+        u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + l.slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + l.slot * 4);
+        if (l.shown && !*state) l.shown = false;
+        if (l.owns && !*state) l.owns = false;
+        if (l.owns || (!l.shown && *state)) continue;        // the game is using this one
+        int word = cfg.nativePrompts && !rd32(panel + 0x818) ? tipFor(now, true) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(strchr(now, '\n') + 1) : L"", text = WORDS[word];
+        if (!want && !l.shown) continue;
+        g_inside = true; g_iconSlot = l.slot;
+        if (!want) { oShowTip((void *)(uintptr_t)panel, l.slot, 0); l.shown = false; }
+        else if (!l.shown || icon != l.icon || text != l.text) {
+            l.icon = icon; l.text = text; wcsncpy(g_icon, icon.c_str(), 399); GameText t = {l.text.c_str(), (int)l.text.size() + 1, (int)l.text.size() + 1, NULL, 0};
+            *id = 0; oSetTip((void *)(uintptr_t)panel, l.slot, &t, 0x7100 + i); *id = 0;
+            if (!l.shown) oShowTip((void *)(uintptr_t)panel, l.slot, 1); l.shown = true;
+        }
+        g_inside = false;
+    }
 }
 static void (*volatile g_eachFrame)() = NULL;          // runs on the game's own thread, once per HUD update
 extern "C" void __cdecl beforePanelUpdate(u32 panel) {
@@ -80,11 +111,13 @@ extern "C" void __cdecl beforePanelUpdate(u32 panel) {
     if (rd32(panel) != PANEL_VT || g_inside) return;
     if (panel != g_panel) {
         g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");
+        for (auto &l : g_lines) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; }
         if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, using the mod's own text");
     }
     if (g_slot < 0) return;
     g_tipsAt = GetTickCount();
     char now[640]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
+    { static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); showLines(panel, now); memcpy(g_icon, keep, sizeof keep); }     // the first line compares its icon with this one
     int want = cfg.nativePrompts ? tipFor(now) : 0;
     u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + g_slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + g_slot * 4);
     if (g_shown && !*state) { g_shown = 0;             // the game hid the whole panel
@@ -96,7 +129,7 @@ extern "C" void __cdecl beforePanelUpdate(u32 panel) {
     if (want == 3 && now[0] == '[') icon = L"DIRECTION+" + icon;             // keyboard: move and press the throw key
     bool newIcon = want && want == g_shown && icon != g_icon;                // changed between keyboard and controller
     if ((want == g_shown && !newIcon) || g_gameOwns || (want && (int)(GetTickCount() - g_pauseUntil) < 0)) return;
-    g_inside = true;
+    g_inside = true; g_iconSlot = g_slot;
     if (want) {
         GameText t = {WORDS[want], (int)wcslen(WORDS[want]) + 1, (int)wcslen(WORDS[want]) + 1, NULL, 0};
         wcsncpy(g_icon, icon.c_str(), 399);

@@ -1,0 +1,21 @@
+// Sam only walks while he carries, and a movement key still held must not disturb a pickup, throw or put-down (run input made those begin again).
+// 007D14C6 (CharacterControl, thiscall, two float pointers) turns the stored input, aForward / aStrafe, into the direction Sam is asked to go.
+// It is handed a lowered input for that moment: 0.5 while he carries, 0 while a move of ours holds him in place. The stored input itself, the keys
+// and the stick stay as they are.
+static volatile int l_still = 0;                               // > 0 while a move of ours holds Sam in place
+static volatile long y_lowered = 0; static int y_hook = 0;
+static const u32 INPUT_WAY = 0x007D14C6; typedef void(__fastcall *WayFn)(u32 self, void *edx, float *x, float *y); static WayFn oWay = NULL;
+static float y_limit() { return l_still > 0 ? 0 : carrying ? .5f : 99; }
+static void __fastcall hkWay(u32 self, void *edx, float *x, float *y) {
+    float m = y_limit(); if (m > 50 || self != r_ctl || r_sam != sam) { oWay(self, edx, x, y); return; }
+    float &f = *(float *)(uintptr_t)(self + 0x444), &s = *(float *)(uintptr_t)(self + 0x448); const float f0 = f, s0 = s, big = std::max(std::fabs(f0), std::fabs(s0));
+    if (!(big > m)) { oWay(self, edx, x, y); return; }
+    f = f0 * m / big; s = s0 * m / big; oWay(self, edx, x, y); f = f0; s = s0; y_lowered = y_lowered + 1;
+}
+static void strengthHook() {
+    static const unsigned char want[29] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x18, 0xD9, 0x81, 0x44, 0x04, 0, 0, 0xD9, 0x81, 0x48, 0x04, 0, 0, 0xD9, 0xF3, 0xD9, 0x5D, 0xE8, 0xD9, 0x81, 0x48, 0x04, 0, 0}; unsigned char have[29];
+    if (y_hook || !r_ctl) return; y_hook = -1;
+    if (r_fwd != 0x444 || r_side != 0x448 || !grab(INPUT_WAY, have, 29) || memcmp(have, want, 29)) { note("strength: the game's input function looks DIFFERENT, left alone (only the speed cap slows him)"); return; }
+    MH_STATUS st = MH_Initialize(); if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) return; void *f = (void *)(uintptr_t)INPUT_WAY;
+    if (MH_CreateHook(f, (void *)hkWay, (void **)&oWay) == MH_OK && MH_EnableHook(f) == MH_OK) { y_hook = 1; note("strength: Sam walks while he carries"); } else note("strength: the game's input function could not be hooked");
+}

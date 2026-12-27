@@ -11,7 +11,6 @@ static std::string toast;
 static std::map<std::string, bool> overrides;     // hotkey choices
 static bool down[256];
 static bool wasMode = false, wasRelKey = false, wasRelPad = false, wasThrow = false;
-static bool wasDragPad = false;
 static volatile long dragPresses = 0;      // the body thread picks these up
 static bool wasPadOn = false, wasPadOff = false;
 static u32 helpPadSince = 0;            // when the controller help button went down
@@ -55,6 +54,35 @@ static void toggle(const char *name, bool current, bool (*apply)(bool), const ch
     } else say(std::string(label) + ": NOT IN A LEVEL");
 }
 
+// Body carrying (carry.h) fills these in. Without it, or without its animations, the drag key works at once, as it always did.
+static bool (*volatile carryHas)() = NULL, (*volatile carryCan)() = NULL, (*volatile carryStill)() = NULL, (*volatile samCrouched)() = NULL;
+static volatile bool carryAsk = false, carryBusy = false, carryThrowHeld = false;
+static bool says(bool (*f)()) { return f && f(); }
+static bool mayDrag() { return !cfg.dragCrouched || dragging || says(samCrouched); }
+static bool onShoulder() { return shoulder && dragging; }
+static bool carryMoves() { return sh_put || sh_heave || sh_pick || sh_pickAsk || sho.thrown || carryBusy || carryAsk; }
+// The drag key: tapped = drag or let go, held = carry. Carrying: put him down, or drop him while walking.
+static void grip(bool held) {
+    static u32 since = 0; static bool was = false, used = false; u32 now = ticks();
+    if (held && !was) {
+        since = now; used = false;
+        if (onShoulder()) {
+            used = true;
+            if (sh_pick || sh_pickAsk) dragPresses = dragPresses + 1;
+            else if (!carryMoves()) { if (says(carryStill)) sh_putAsk = true; else dragPresses = dragPresses + 1; }
+        } else if (carryBusy || carryAsk) used = true;
+        else if (!says(carryHas)) { used = true; if (mayDrag()) dragPresses = dragPresses + 1; }
+    }
+    if (held && !used && now - since >= (u32)(cfg.carryHold * 1000) && says(carryCan)) { used = true; carryAsk = true; }
+    if (!held && was && !used && mayDrag()) dragPresses = dragPresses + 1;
+    was = held;
+}
+static void carryThrow(bool held) {
+    static bool was = false; carryThrowHeld = held;          // the game's own moves stay blocked until it is let go
+    if (held && !was && onShoulder() && !carryMoves()) sh_heaveAsk = true;
+    was = held;
+}
+
 static std::string tag(const Bind &k, const Combo &c) {
     if (usingPad && !c.names.empty()) {
         std::string s;
@@ -64,14 +92,14 @@ static std::string tag(const Bind &k, const Combo &c) {
     return k.key ? "[" + k.name + "] " : "";
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.3.0\n ";
-    auto row = [&](const Bind &k, const Combo *c, const char *what) {
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.4.0 RC2\n ";
+    auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
             if (!s.empty()) s += " / ";
             for (size_t i = 0; i < c->names.size(); i++) s += (i ? "+{" : "{") + c->names[i] + "}";
         }
-        if (!s.empty()) out += "\n" + s + "  " + what;
+        if (!s.empty()) out += "\n" + (how + s) + "  " + what;
     };
     if (cfg.killPad.names.empty())
         row(cfg.interrogate, &cfg.interrogatePad, "INTERROGATE MODE ON/OFF");
@@ -85,7 +113,10 @@ static std::string helpText() {
     Combo throwIcons = cfg.throwPad;
     if (!throwIcons.names.empty()) throwIcons.names.push_back("B");     // B = melee
     row(cfg.throwKey, &throwIcons, "FORCE THROW HUMAN SHIELD");
-    if (cfg.bodyDrag) row(cfg.drag, &cfg.dragPad, "DRAG BODY / LET GO");
+    if (cfg.bodyDrag) {
+        bool carry = says(carryHas); row(cfg.drag, &cfg.dragPad, "DRAG BODY / LET GO");
+        if (carry) { row(cfg.drag, &cfg.dragPad, "CARRY BODY", "HOLD "); row(cfg.carryThrow, &cfg.carryThrowPad, "THROW CARRIED BODY"); }
+    }
     row(cfg.god, NULL, "GOD MODE");
     row(cfg.invisible, NULL, "INVISIBLE");
     row(cfg.h2h, NULL, "H2H TAKEDOWN CAMERA");
@@ -128,11 +159,16 @@ static std::string screenText() {
         return t + "FORCE THROW";
     }
     if (samValid() && interrogating()) return tag(cfg.release, cfg.releasePad) + "RELEASE";
-    if (dragging) return tag(cfg.drag, cfg.dragPad) + "LET GO";
+    std::string grab = tag(cfg.drag, cfg.dragPad), fling = tag(cfg.carryThrow, cfg.carryThrowPad), lift = !grab.empty() && says(carryCan) ? "HOLD " + grab + "CARRY BODY" : "";
+    if (onShoulder()) return carryMoves() ? "" : grab + (says(carryStill) ? "PUT DOWN BODY" : "LET GO") + (fling.empty() ? "" : "\n" + fling + "THROW BODY");
+    if (dragging) return grab + "LET GO" + (lift.empty() ? "" : "\n" + lift);
     if (modeShown && now - modeAt < cfg.labelMs)
         return tag(cfg.interrogate, interMode || cfg.killPad.names.empty() ? cfg.interrogatePad : cfg.killPad)
             + (interMode ? "INTERROGATE MODE" : "KILL MODE");
-    if (bodyNear && samValid()) return tag(cfg.drag, cfg.dragPad) + "DRAG BODY";
+    if (bodyNear && samValid() && !carryBusy && !carryAsk) {
+        if (!mayDrag()) return lift;
+        return grab + "DRAG BODY" + (lift.empty() ? "" : "\n" + lift);
+    }
     return "";
 }
 
@@ -147,7 +183,7 @@ static std::string quick(Input &in) {
 
     // which device was used last, so prompts show the right buttons
     if (in.buttons || abs(in.lx) > 16000 || abs(in.ly) > 16000 || abs(in.rx) > 16000 || abs(in.ry) > 16000) usingPad = true;
-    else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key, cfg.drag.key})
+    else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key, cfg.drag.key, cfg.carryThrow.key})
         if (keyHeld(in, k)) { usingPad = false; break; }
 
     auto tapped = [&](const Bind &b) { return tap(in, b); };
@@ -175,9 +211,10 @@ static std::string quick(Input &in) {
     }
     if (compare && shadowsReady()) { shadowOriginal = !shadowOriginal; say(shadowOriginal ? "ORIGINAL SHADOW BLUR" : "YOUR SHADOW BLUR"); }
 
-    bool dragPad = padHeld(in, cfg.dragPad), dragKey = tapped(cfg.drag);
-    if (cfg.bodyDrag && (dragKey || (dragPad && !wasDragPad))) dragPresses = dragPresses + 1;
-    wasDragPad = dragPad;
+    if (cfg.bodyDrag) {
+        grip(keyHeld(in, cfg.drag.key) || padHeld(in, cfg.dragPad));
+        carryThrow(keyHeld(in, cfg.carryThrow.key) || padHeld(in, cfg.carryThrowPad));
+    }
     return cfg.hud ? screenText() : "";
 }
 

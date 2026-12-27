@@ -259,11 +259,13 @@ static void pump() {
 
 #include "tips.h"
 #include "lights.h"
+#include "carry.h"
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.3.0 started ---");
+    logLine("--- conviction_uncut v1.4.0 started ---");
     loadConfig(readIniText());
+    CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early
     for (const char *dll : {"xinput1_3.dll", "xinput9_1_0.dll", "xinput1_4.dll"}) {
         HMODULE x = LoadLibraryA(dll);

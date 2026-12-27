@@ -103,12 +103,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74) == "MOD RELOADED");
-    assert(tap(0x70).find("CONVICTION UNCUT V1.3.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.4.0 RC2") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.3.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.3.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.3.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.3.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.4.0 RC2") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.4.0 RC2") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.4.0 RC2") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.4.0 RC2") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n[HUD]\r\nHeight=80\r\n");
@@ -205,6 +205,40 @@ int main() {
       for (uint32_t v : {0x03000042u, 0x800F0001u, 0x90E40000u, 0xA0E4080Eu, 0x04000004u, 0x800F0002u, 0x80E40001u, 0xA0E40004u, 0xA0E40005u, 0x0000FFFFu}) in3.push_back(v);
       assert(samplerNamed(in3, "sLightDepth") == 13 && samplerNamed(in3, "sNoise") == 14 && soften(in3, out3) && out3.size() == in3.size() + 4);
       assert(out3[out3.size() - 5] == 0x03000005 && out3[out3.size() - 2] == (0xA0000000 | SOFT_REG) && out3.back() == 0xFFFF); }
+    // the drag key with body carrying: tap = drag, hold = carry
+    loadConfig(""); INI = ""; helpOpen = introOn = introPending = false; memset(&in, 0, sizeof in); in.foreground = in.drawing = true; run(5000);
+    static bool HAS = true, CAN = true, STILL = true, LOW = false; carryHas = [] { return HAS; }; carryCan = [] { return CAN && !shoulder; }; carryStill = [] { return STILL; }; samCrouched = [] { return LOW; };
+    for (int pad = 0; pad < 2; pad++) {
+        dragging = shoulder = false; bodyNear = true; long p0 = dragPresses;
+        auto grab = [&](bool on) { if (pad) in.buttons = on ? 0x204 : 0; else in.key['G'] = on; };
+        auto fling = [&](bool on) { if (pad) in.buttons = on ? 0x2000 : 0; else in.key['C'] = on; };
+        auto hold = [&](int ms) { grab(true); run(0); for (int i = 0; i < ms / 10; i++) run(10); };
+        auto drags = [&] { long n = dragPresses - p0; p0 = dragPresses; return n; };
+        std::string g = pad ? "{RB}+{LEFT} " : "[G] ", c = pad ? "{B} " : "[C] ";
+        hold(100); assert(!drags()); grab(false); std::string t = run(); assert(drags() == 1 && !carryAsk);      // drags when let go
+        assert(t == g + "DRAG BODY\n" + "HOLD " + g + "CARRY BODY");
+        hold(490); assert(!carryAsk); grab(false); run(); assert(drags() == 1 && !carryAsk);                     // just under
+        hold(510); assert(carryAsk && !drags()); hold(1000); carryAsk = false; run(); assert(!carryAsk); grab(false); run(); assert(!drags() && !carryAsk);   // once, and nothing on release
+        dragging = true; t = run(); assert(t == g + "LET GO\n" + "HOLD " + g + "CARRY BODY");
+        hold(100); grab(false); run(); assert(drags() == 1);                                                     // let go
+        hold(600); assert(carryAsk && !drags()); shoulder = true; sh_pick = true; carryAsk = false; hold(2000);   // lifted from the drag, key still down
+        sh_pick = false; hold(1000); assert(!drags() && !sh_putAsk); grab(false); run(); assert(!drags() && !sh_putAsk);
+        t = run(); assert(t == g + "PUT DOWN BODY\n" + c + "THROW BODY"); STILL = false; t = run(); assert(t == g + "LET GO\n" + c + "THROW BODY");
+        hold(50); assert(drags() == 1 && !sh_putAsk); grab(false); run(); assert(!drags());                       // walking: at once, no move
+        STILL = true; hold(50); assert(sh_putAsk && !drags()); sh_putAsk = false; sh_put = true; assert(run() == ""); hold(900); grab(false); run(); assert(!drags() && !carryAsk && !sh_putAsk); sh_put = false;
+        fling(true); run(); assert(sh_heaveAsk && carryThrowHeld); sh_heaveAsk = false; run(500); assert(!sh_heaveAsk && carryThrowHeld); fling(false); run(); assert(!carryThrowHeld);
+        shoulder = dragging = false; fling(true); run(); assert(!sh_heaveAsk); fling(false); run();              // no body, no throw
+        CAN = false; assert(run() == g + "DRAG BODY"); hold(900); assert(!carryAsk && !drags()); grab(false); run(); assert(drags() == 1); CAN = true;
+        HAS = CAN = false; hold(0); assert(drags() == 1); hold(900); grab(false); run(); assert(!drags() && !carryAsk); assert(run() == g + "DRAG BODY"); HAS = CAN = true;   // no animations: as in v1.3.0
+        cfg.dragCrouched = true; assert(run() == "HOLD " + g + "CARRY BODY"); hold(100); grab(false); run(); assert(!drags()); CAN = false; assert(run() == "");
+        LOW = true; assert(run() == g + "DRAG BODY"); hold(100); grab(false); run(); assert(drags() == 1); dragging = true; LOW = false; hold(100); grab(false); run(); assert(drags() == 1); dragging = false; cfg.dragCrouched = false; CAN = true;
+    }
+    in.key['W'] = true; run(); in.key['W'] = false;
+    { std::string h = helpText(); assert(h.find("HOLD [G] / {RB}+{LEFT}  CARRY BODY") != std::string::npos && h.find("THROW CARRIED BODY") != std::string::npos); HAS = false; assert(helpText().find("CARRY") == std::string::npos); }
+    loadConfig("CarryHold=9\nBodyCarry=0\nDragCrouched=1\nCarryThrow=V\nCarryThrowPad=Y\n"); assert(cfg.carryHold == 2 && !cfg.bodyCarry && cfg.dragCrouched && cfg.carryThrow.key == 'V' && cfg.carryThrowPad.mask == 0x8000);
+    loadConfig(""); assert(cfg.carryHold == .5f && cfg.bodyCarry && !cfg.dragCrouched && cfg.carryThrow.key == 'C' && cfg.carryThrowPad.mask == 0x2000 && cfg.invisible.key == 0x76 && cfg.h2h.key == 0x77);
+    { bool miss = false; std::string full = completeIni("Drag=H\nDragLiving=1\n", miss); assert(miss && full.find("BodyCarry=1") != std::string::npos && full.find("Drag=H") != std::string::npos && full.find("DragLiving=1") != std::string::npos); }
+    carryHas = carryCan = carryStill = samCrouched = NULL; dragging = shoulder = bodyNear = false;
     // F1 pressed and let go during a memory search still opens the help
     loadConfig(""); INI = ""; helpOpen = introOn = introPending = false; memset(&in, 0, sizeof in); in.foreground = in.drawing = true; run();
     DURING = [] {

@@ -1,12 +1,12 @@
 # Splinter Cell: Conviction – Uncut
 
-**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging, guard interrogations, sharper shadows and its own on-screen prompts.**
+**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging and carrying, guard interrogations, sharper shadows and its own on-screen prompts.**
 
-This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight. It changes memory only; no game files are modified.
+This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight or carry them on his shoulder. The plugin changes memory only. The one exception is optional: body carrying needs extra animations, which a script adds to two of your game files (and can remove again).
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.3.0**
+Current version: **v1.4.0**
 
 ## H2H Real Comparison
 
@@ -23,7 +23,14 @@ The following comparison shows the original game behavior alongside the restored
 ### Body Dragging
 - Grab a body and drag it into the dark. Guards who find a body in the open still raise the alarm.
 - Optional, off by default: also drag living guards you knocked down, for example by sliding into them. They stay limp while you hold them and get back up when you let go (`DragLiving=1`).
-- Sam holds the body in whichever hand is closer. There is no carrying animation; his free movement is unchanged.
+- Sam holds the body in whichever hand is closer. There is no animation for dragging; his free movement is unchanged.
+
+### Body Carrying
+- Pick a body up, carry it on Sam's shoulder, put it down or throw it, with the moves from Splinter Cell: Blacklist.
+- **Tap** the drag button to drag, **hold** it for half a second to carry. It also works on a body you are already dragging.
+- While carrying, Sam walks and keeps his hands on the body: no shooting, cover, crouching, climbing or takedowns. Doors and switches still work.
+- Needs Sam standing with his weapon put away.
+- Needs your own copy of **Splinter Cell: Blacklist** and a [one-time setup](#optional-body-carrying). Without it, everything else in Uncut works as before.
 
 ### Guard Interrogations
 - Turn on **Interrogate Mode** to grab the nearest ordinary guard for interrogation, not just story targets.
@@ -98,12 +105,32 @@ The retail game still lists the prototype's sounds for marking objects, but thei
 
 4. Restart the game. Uncut finds the new `uncut_sounds` folder by itself. Change how loud it is with `LightVolume`.
 
+### Optional: body carrying
+
+The moves come from Splinter Cell: Blacklist. They are not included here and can't be, so a script makes them on your PC from your own copies of both games. Blacklist is only read.
+
+1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
+2. Run [`tools/install_carry.py`](tools/install_carry.py) (also in the release zip) with the folders of both games:
+
+   `python install_carry.py "path/to/Splinter Cell Conviction" "path/to/Splinter Cell Blacklist"`
+
+3. Start the game and hold the drag button by a body.
+
+The script adds 49 animations to two `Animations.bundle` files (in `data/AnimationsBundle/Pc/Auto/Common` and `.../OnDemand/Common`) and makes `src/system/uncut_carry.dat`. It keeps the originals beside them and checks that every original animation is unchanged. To put everything back:
+
+`python install_carry.py --undo "path/to/Splinter Cell Conviction"`
+
+If Steam or Ubisoft Connect checks or repairs the game's files, run the script again.
+
 ### Controls
 
 | Action | Keyboard | Controller |
 |---|---|---|
 | Interrogate Mode / Kill Mode | V | RB + D-pad Right |
-| Drag body / let go | G | RB + D-pad Left |
+| Drag body / let go | G (tap) | RB + D-pad Left (tap) |
+| Carry body | G (hold) | RB + D-pad Left (hold) |
+| While carrying: put down (standing) / let go (walking) | G | RB + D-pad Left |
+| While carrying: throw | C | B |
 | Release target | V | A |
 | Force Throw (holding a human shield) | X | LB + B |
 | Show controls | F1 | Hold Back |
@@ -126,7 +153,10 @@ The retail game still lists the prototype's sounds for marking objects, but thei
 | `BodyDrag` | `0` turns body dragging off (needs a restart) |
 | `DragDistance` | How far away a stuck body can be before Sam lets go, in metres |
 | `DragClimb` | `0` makes Sam let go when he climbs |
-| `DragLiving` | `1` lets Sam also drag living guards he knocked down |
+| `DragLiving` | `1` lets Sam also drag and carry living guards he knocked down |
+| `DragCrouched` | `1` allows dragging only while crouched |
+| `BodyCarry` | `0` turns body carrying off |
+| `CarryHold` | How long to hold the drag button to carry, in seconds |
 | `MarkLights` | `0` turns marking lights off |
 | `LightSound` | `1` E3 sound if you have it, otherwise the guard sound; `2` always the guard sound; `0` none |
 | `LightVolume` | Volume of the E3 sound, `0` to `100`. It doesn't follow the game's volume setting |
@@ -168,6 +198,8 @@ The plugin works by:
 - Using the game's own `InterrogateDropState` to release an interrogation target.
 - Patching one byte of game code in memory while a Force Throw is active.
 - Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
+- Carrying bodies by pointing Sam's standing and walking entries in the game's move table to the added animations, and holding the body's hips and spine to his shoulders while its limbs hang free.
+- Making Sam walk while he carries by lowering the movement strength inside the game, and refusing crouching there. Your key and stick input is not changed.
 - Hooking the game's own ragdoll switch, so a living guard stays limp while he is held.
 - Hooking the check that decides what can be marked, so it accepts lights that still work.
 - Adding a "shoot the light" action next to each "shoot the trap" action in the game's own list, in memory. Those for lights are switched off in the retail game.
