@@ -282,3 +282,30 @@ This is an unofficial fan-made modification. It is not affiliated with, endorsed
 Tom Clancy's Splinter Cell and all associated trademarks and assets belong to their respective owners.
 
 This project does not include or distribute any original Ubisoft game assets.
+
+## Detailed Credits
+
+**Guesses that turned out right.** Some problems were only solved because one of us had the right hunch. These were confirmed by later tests in the game.
+
+### Splinter Cell Video Game Series
+
+- **Button prompts:** they had to come from the HUD at the bottom left, not from the prompts in the world, and searching for a prompt's text while it was on screen would lead to the functions that draw and hide it.
+- **Light marking sound:** the prototype had its own sound for lights, and its audio had been removed from the finished game.
+- **Body carrying:** the skeletons of Blacklist and Conviction are close enough to share animations.
+- **Limp bodies:** hold only the core of the body and leave the limbs to the physics.
+- **Floating body:** it had to hang from Sam's collarbones instead of a point near his head.
+- **Body stuck at doors:** its limbs still collided with things, and Sam could run again after opening a door.
+- **Running and walking:** Shift changes the strength of Sam's movement, not an on/off setting.
+- **Swaying camera:** it follows something that bobs along with Sam. Claude had blamed the game's footstep shake.
+- **Jerky carry walk:** Blacklist's walk was the problem. Conviction's legs with Blacklist's upper body fixed it.
+- **Pickups and throws playing twice:** it only happened in run mode, so Sam had to be made to walk without touching the player's input.
+- **Interrogation throws:** the real ones were still in the E3 prototype.
+- **Breaking doors:** the game's own human shield bash would lead to the function that breaks them.
+
+### Claude AI
+
+- **Marking lights:** one check in the game decides what can be marked, and answering it differently for lights would be enough.
+- **Shooting lights:** the finished game still needed the prototype's "shoot the light" actions, which were switched off in its files.
+- **Crash when picking up bodies:** the game treats idle animations differently from single moves, so the moves were put inside an idle animation.
+- **Jerky carry walk:** the game was mixing several walking directions, which was part of the cause.
+- **Guards on the floor:** a switch called `m_bInStayOnGround` would make Sam pick a sitting guard up instead of grabbing him as if he stood.
