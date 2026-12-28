@@ -8,7 +8,7 @@ static std::vector<u32> fitting(const std::vector<u32> &all, u32 &vt) {         
 }
 static bool recordOk(u32 r, u32 vt, u32 id) { u32 n = rd32(r + 4); return r && rd32(r) == vt && rd32(r + 0x18) == 0x00F3D864 && rd32(r + 0x1C) == id && n >= 1 && n < 100000; }
 static std::map<u32, u32> recordsOf(u32 vt) { std::map<u32, u32> m; if (vt) for (u32 r : scanValue(vt)) { u32 id = rd32(r + 0x1C); if (!m.count(id) && recordOk(r, vt, id)) m[id] = r; } return m; }
-static bool c_free() { return samValid() && !carrying && !q_busy && swaps.empty(); }
+static bool c_free() { return samValid() && !carrying_[0] && !carrying_[1] && !q_busy_[0] && !q_busy_[1] && !o_count; }
 static DWORD WINAPI knowThread(LPVOID) {
     u32 seen = 0, since = 0;
     for (;; Sleep(250)) {

@@ -1,7 +1,7 @@
 // Shows the mod's prompts in the game's own button tips (bottom left), with the game's font, icons and fades.
 // Everything happens inside the game's own update of that panel, on its thread. If the game wants the slot, it gets it.
 // Another mod may have hooked the same functions first (FusionFix does, with its split screen on): then ours runs first and passes on to it.
-// Addresses are for the Steam version. If the code there looks different in any other way, nothing is hooked and the mod draws its own text.
+// Addresses are for the Steam version. If the code there looks different in any other way, nothing is hooked and there are no prompts.
 static const u32 PANEL_VT = 0x011B4FD4, SET_TIP = 0x00DA302F, SHOW_TIP = 0x00DA31E1, SHOW_END = 0x00DA340A, PANEL_UPDATE = 0x00DA3410;
 struct GameText { const wchar_t *text; int length, room; void *allocator; int spare; };
 typedef void (__attribute__((thiscall)) *SetTip_t)(void *, int, GameText *, int);
@@ -78,7 +78,8 @@ static int slotNamed(u32 panel, const char *want) {
 // The second and third line have slots of their own (D-pad right and up), above the first.
 struct Line { const char *name; int slot; bool shown, owns; std::wstring icon, text; };
 static Line g_lines[2] = {{"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}};
-static Line *lineAt(void *panel, int slot) { if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
+static Line g_second[3] = {{"HudDPadLeftButton", -1}, {"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}}; static u32 g_panel2 = 0; static char g_text2[240] = "";      // player 2 in split screen; the text is under g_lock
+static Line *lineAt(void *panel, int slot) { if (!g_inside && g_panel2 && (u32)(uintptr_t)panel == g_panel2 && slot >= 0) for (auto &l : g_second) if (l.slot == slot) return &l; if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
 static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
     if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
         g_gameOwns = true; g_shown = 0;
@@ -95,25 +96,26 @@ static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state
     if (Line *l = lineAt(panel, slot)) { if (state) { l->owns = true; l->shown = false; } else if (l->shown) return; else l->owns = false; }
     oShowTip(panel, slot, state);
 }
-static void showLines(u32 panel, const char *now) {
-    for (int i = 0; i < 2; i++) {
-        Line &l = g_lines[i]; if (l.slot < 0) continue;
+static void showLine(u32 panel, const char *now, Line &l, int index, int number) {        // index = which line of the text
+    do {
+        if (l.slot < 0) continue;
         u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + l.slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + l.slot * 4);
         if (l.shown && !*state) l.shown = false;
         if (l.owns && !*state) l.owns = false;
         if (l.owns || (!l.shown && *state)) continue;        // the game is using this one
-        std::string own; int word = cfg.nativePrompts && !rd32(panel + 0x818) ? tipFor(now, i + 1, &own) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(own.c_str()) : L"", text = WORDS[word];
+        std::string own; int word = !rd32(panel + 0x818) ? tipFor(now, index, &own) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(own.c_str()) : L"", text = WORDS[word];
         if (!want && !l.shown) continue;
         g_inside = true; g_iconSlot = l.slot;
         if (!want) { oShowTip((void *)(uintptr_t)panel, l.slot, 0); l.shown = false; }
         else if (!l.shown || icon != l.icon || text != l.text) {
             l.icon = icon; l.text = text; wcsncpy(g_icon, icon.c_str(), 399); GameText t = {l.text.c_str(), (int)l.text.size() + 1, (int)l.text.size() + 1, NULL, 0};
-            *id = 0; oSetTip((void *)(uintptr_t)panel, l.slot, &t, 0x7100 + i); *id = 0;
+            *id = 0; oSetTip((void *)(uintptr_t)panel, l.slot, &t, 0x7100 + number); *id = 0;
             if (!l.shown) oShowTip((void *)(uintptr_t)panel, l.slot, 1); l.shown = true;
         }
         g_inside = false;
-    }
+    } while (0);
 }
+static void showLines(u32 panel, const char *now) { for (int i = 0; i < 2; i++) showLine(panel, now, g_lines[i], i + 1, i); }
 // Split screen: each player has a panel of their own, and both are updated all the time. (Loading a level also brings a new panel, but the old one stops.)
 static u32 g_ownTurns = 0, g_splitSam = 0, g_otherAt = 0;
 static void otherPanel(u32 panel) {
@@ -121,11 +123,14 @@ static void otherPanel(u32 panel) {
     if (panel != who) { who = panel; both = 0; }
     if (turn != g_ownTurns) { turn = g_ownTurns; both++; }
     if (both < 10) return;
-    g_otherAt = GetTickCount(); g_splitSam = sam; if (!g_split) { g_split = true; logLine("split screen: two players, the mod is for player 1"); }
+    g_otherAt = GetTickCount(); g_splitSam = sam; if (!g_split) { g_split = true; logLine("split screen: two players"); }
+    if (panel != g_panel2) { for (auto &l : g_second) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; } g_panel2 = panel; }
+    char now[sizeof g_text2]; EnterCriticalSection(&g_lock); memcpy(now, g_text2, sizeof now); LeaveCriticalSection(&g_lock);
+    static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); for (int i = 0; i < 3; i++) showLine(panel, now, g_second[i], i, 2 + i); memcpy(g_icon, keep, sizeof keep);
 }
 static void ownPanel() {
     g_ownTurns++;
-    if (g_split && sam && sam != g_splitSam && GetTickCount() - g_otherAt > 3000) { g_split = false; g_firstSam = 0; logLine("split screen: over"); }
+    if (g_split && sam && sam != g_splitSam && GetTickCount() - g_otherAt > 3000) { g_split = false; g_firstSam = g_secondSam = 0; g_panel2 = 0; logLine("split screen: over"); }
 }
 static void (*volatile g_eachFrame)() = NULL;          // runs on the game's own thread, once per HUD update
 extern "C" void __cdecl beforePanelUpdate(u32 panel) {
@@ -135,13 +140,13 @@ extern "C" void __cdecl beforePanelUpdate(u32 panel) {
         if (g_panel && GetTickCount() - g_tipsAt < 1000) { otherPanel(panel); return; }       // stay with the first
         g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");
         for (auto &l : g_lines) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; }
-        if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, using the mod's own text");
+        if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, no prompts");
     }
     if (g_slot < 0) return;
     g_tipsAt = GetTickCount(); ownPanel();
     char now[640]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
     { static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); showLines(panel, now); memcpy(g_icon, keep, sizeof keep); }     // the first line compares its icon with this one
-    int want = cfg.nativePrompts ? tipFor(now) : 0;
+    int want = tipFor(now);
     u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + g_slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + g_slot * 4);
     if (g_shown && !*state) { g_shown = 0;             // the game hid the whole panel
         g_pauseUntil = GetTickCount() + 700; }
@@ -196,12 +201,13 @@ static int hookTips() {
         || MH_EnableHook(d) != MH_OK || MH_EnableHook(a) != MH_OK || MH_EnableHook(b) != MH_OK || MH_EnableHook(c) != MH_OK) { MH_RemoveHook(d); MH_RemoveHook(c); MH_RemoveHook(b); MH_RemoveHook(a); return -1; }
     return 1;
 }
+static void tellSecond(const std::string &text) { EnterCriticalSection(&g_lock); snprintf(g_text2, sizeof g_text2, "%s", text.c_str()); LeaveCriticalSection(&g_lock); }
 static DWORD WINAPI tipThread(LPVOID) {
     while (!g_drawing) Sleep(200);
     int r = 0; for (int i = 0; i < 60 && !(r = hookTips()); i++) Sleep(1000);
     if (!r) logLine(g_tipsWhy); else if (r > 0 && g_tipsShared) logLine("game prompts: another mod uses them too (FusionFix split screen?), working together with it");
-    logLine(r > 0 ? "game prompts ready" : r ? "game prompts: hooking failed, using the mod's own text" : "game prompts: different game code, using the mod's own text");
+    logLine(r > 0 ? "game prompts ready" : r ? "game prompts: hooking failed, no prompts" : "game prompts: different game code, no prompts");
     return 0;
 }
-// NativePrompts=1: the game shows this line, so the mod does not draw it. The old text only steps in if the game's panel could not be used.
-static bool tipShows(const char *line) { return cfg.nativePrompts && g_tipsAt && tipFor(line); }
+// The mod itself only draws the credit, the controls hint and the controls screen. Prompts are the game's own or none.
+static bool tipShows(const char *text) { return strncmp(text, "MOD MADE BY", 11) && !strstr(text, "SHOW CONTROLS") && strncmp(text, "SPLINTER CELL: CONVICTION UNCUT", 31); }

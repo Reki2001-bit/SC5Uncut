@@ -1,16 +1,33 @@
-static void letGo(const char *why);
+static void letGo(const char *why); static void letGo2(const char *why);
+static void cLetGo(const char *why) { if (c_two) letGo2(why); else letGo(why); }
 // A limp body over Sam's shoulder: every part of it is pulled to its place in the carried pose, by speed only.
 #include "carrydata.h"
-static volatile bool shoulder = false;
+static volatile bool shoulder_[2] = {};
+#define shoulder shoulder_[c_two]
 static volatile float sh_up = 0, sh_fwd = 0, sh_right = 0, sh_floor = 0.92f;      // fine tuning, metres; Sam's middle above the floor
-static volatile bool sh_putAsk = false, sh_heaveAsk = false;                         // the player wants him down, or thrown
-static volatile bool sh_limp = true, sh_throw = false, sh_ended = false;           // F2, F3; the body has left the shoulder
+// the player wants him down, or thrown
+static volatile bool sh_putAsk_[2] = {};
+#define sh_putAsk sh_putAsk_[c_two]
+static volatile bool sh_heaveAsk_[2] = {};
+#define sh_heaveAsk sh_heaveAsk_[c_two]
+static volatile bool sh_limp = true;
+static volatile bool sh_throw_[2] = {};
+#define sh_throw sh_throw_[c_two]
+// the body has left the shoulder
+static volatile bool sh_ended_[2] = {};
+#define sh_ended sh_ended_[c_two]
 struct Q4 { float w, x, y, z; };
 static Q4 qmul(Q4 a, Q4 b) { return {a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z, a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y, a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x, a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w}; }
 static V3 turned(Q4 q, V3 v) { Q4 r = qmul(qmul(q, {0, v.x, v.y, v.z}), {q.w, -q.x, -q.y, -q.z}); return {r.x, r.y, r.z}; }
 static const u32 P_TURN = 0x120, P_PLACE = 0xE0, P_BEFORE = 0xF0;   // his origin, and his centre one step ago (+0x100 = centre now, +0x110 = turn one step ago; read from the game, test 7)
 static const u32 PUTSAM = 0xF234989A ^ 0x00C51100; static const float PUT_FREE = 1.9f;           // Sam's put-down; from here on the body lies by itself
-static volatile bool sh_put = false, sh_putSam = false; static volatile u32 sh_putAt = 0;   // body on its way down; led by Sam's own move or by the time alone
+// body on its way down; led by Sam's own move or by the time alone
+static volatile bool sh_put_[2] = {};
+#define sh_put sh_put_[c_two]
+static volatile bool sh_putSam_[2] = {};
+#define sh_putSam sh_putSam_[c_two]
+static volatile u32 sh_putAt_[2] = {};
+#define sh_putAt sh_putAt_[c_two]
 struct Anchor { V3 at; Q4 turn; };
 // where Sam's shoulders are, from the move he plays and how far along it is (seen from Sam: metres above the floor, x forward)
 struct Fit { bool ok; V3 rel[2][17]; Q4 spin[2][17]; }; static Fit fit;
@@ -34,12 +51,14 @@ static int walkFor(V3 move, float yaw, int now) {
     int best = 0; for (int i = 1; i < 6; i++) if (off(i) < off(best)) best = i;
     return now >= 1 && off(now - 1) < off(best) + 12 ? now : best + 1;                // no flicker on the border between two
 }
-struct Clock { int move, way; u32 id, since, unknown; float t; Anchor shown, from; bool any; }; static Clock clk;
+struct Clock { int move, way; u32 id, since, unknown; float t; Anchor shown, from; bool any; };
+static Clock clk_[2] = {};
+#define clk clk_[c_two]
 static const u32 MESH_VT = 0x010D88E4, MOVE_VT = 0x010D831C, MOVE_ENTRY = 0x0112A364;
 static bool clockAnchor(u32 me, bool walking, V3 move, float yaw, u32 now, Anchor &out) {
     u32 mesh = rd32(me + 0x210), mm = rd32(mesh) == MESH_VT ? rd32(mesh + 0xC4) : 0; if (!mm || rd32(mm) != MOVE_VT) return false;
     u32 e = rd32(mm + 0x508); float t = rdf(mm + 0x1414); if (!(t >= 0 && t < 1e5f)) return false;
-    u32 id = rd32(e) == MOVE_ENTRY ? rd32(e + 0x2C) : 0; int m = -1; for (int i = 0; i < (int)MOVES.size(); i++) if (MOVES[i].id == id) { m = i; break; }
+    u32 id = rd32(e) == MOVE_ENTRY ? idFor ? idFor(me, e) : rd32(e + 0x2C) : 0; int m = -1; for (int i = 0; i < (int)MOVES.size(); i++) if (MOVES[i].id == id) { m = i; break; }
     if (m < 0) { clk.unknown = id; if (walking) clk.way = walkFor(move, yaw, clk.way ? clk.way : 1); else clk.way = 1; m = walking ? clk.way : 0; }     // one of the game's own short moves: his usual pose is close enough
     Anchor a = collar(m, t);
     if (!clk.any) { clk.any = true; clk.since = now - 1000; } else if (m != clk.move) { clk.from = clk.shown; clk.since = now; }
@@ -49,18 +68,30 @@ static bool clockAnchor(u32 me, bool walking, V3 move, float yaw, u32 now, Ancho
 // which move Sam plays now and how far along he is; 0 if his movement object is not as expected
 static u32 playingNow(u32 me, float &t) {
     u32 mesh = rd32(me + 0x210), mm = rd32(mesh) == MESH_VT ? rd32(mesh + 0xC4) : 0; t = -1; if (!mm || rd32(mm) != MOVE_VT) return 0;
-    u32 e = rd32(mm + 0x508); t = rdf(mm + 0x1414); return rd32(e) == MOVE_ENTRY ? rd32(e + 0x2C) : 0;
+    u32 e = rd32(mm + 0x508); t = rdf(mm + 0x1414); return rd32(e) == MOVE_ENTRY ? idFor ? idFor(me, e) : rd32(e + 0x2C) : 0;
 }
 // ---- throw: the body follows Sam's heave until he lets go, then it flies
 static const u32 THROWSAM = 0x40E92C19 ^ 0x00C51100;   // in the idle's 8 s file: the game starts only such files on demand, and its end is never reached
- static const float THROW_FREE = .6f, THROW_END = 2.0f; static volatile bool sh_heave = false; static float sh_toss = 2.2f;      // upward push: flatter after Sam's own heave
+static const float THROW_FREE = .6f, THROW_END = 2.0f;
+static volatile bool sh_heave_[2] = {};
+#define sh_heave sh_heave_[c_two]
+// upward push: flatter after Sam's own heave
+static volatile float sh_toss_[2] = {2.2f, 2.2f};
+#define sh_toss sh_toss_[c_two]
 static void heaveAt(float t, int part, V3 &at, Q4 &turn) {
     const int n = HEAVE_N; float f = std::max(0.f, std::min(t * 15, n - 1.001f)); int i = (int)f; f -= i; const float *a = HEAVE[i][part], *b = HEAVE[i + 1][part];
     at = mixAt({a[0], a[1], a[2]}, {b[0], b[1], b[2]}, f); turn = mixTurn({a[3], a[4], a[5], a[6]}, {b[3], b[4], b[5], b[6]}, f);
 }
 // ---- pickup: Ask = lie still and choose the move that fits; then the body follows it, led by the clock of Sam's own move
-static volatile bool sh_pick = false, sh_pickAsk = false; static volatile int sh_pickWay = -1;
-struct PickFit { V3 hips; float turn; }; static PickFit pickFit;        // from the move's own starting place to where the body really lies
+static volatile bool sh_pick_[2] = {};
+#define sh_pick sh_pick_[c_two]
+static volatile bool sh_pickAsk_[2] = {};
+#define sh_pickAsk sh_pickAsk_[c_two]
+static volatile int sh_pickWay_[2] = {-1, -1};
+#define sh_pickWay sh_pickWay_[c_two]
+struct PickFit { V3 hips; float turn; };      // from the move's own starting place to where the body really lies
+static PickFit pickFit_[2] = {};
+#define pickFit pickFit_[c_two]
 static void pickAt(int way, float t, int part, V3 &at, Q4 &turn) {
     auto &k = PICKUPS[way]; float f = std::max(0.f, std::min(t * 15, k.n - 1.001f)); int i = (int)f; f -= i; const float *a = PICK[k.first + i][part], *b = PICK[k.first + i + 1][part];
     at = mixAt({a[0], a[1], a[2]}, {b[0], b[1], b[2]}, f); turn = mixTurn({a[3], a[4], a[5], a[6]}, {b[3], b[4], b[5], b[6]}, f); if (at.z < .05f) at.z = .05f;
@@ -73,7 +104,12 @@ static void putAt(float t, int part, V3 &at, Q4 &turn) {
     at = mixAt({a[0], a[1], a[2]}, {b[0], b[1], b[2]}, f); turn = mixTurn({a[3], a[4], a[5], a[6]}, {b[3], b[4], b[5], b[6]}, f);
 }
 struct Shoulder { u32 lost; float putWorst; u32 rag, since, logAt; int where[17]; bool ok; V3 pos[16]; float yaw[16]; u32 at[16]; int n; float worst, walk, swing, follow, sway; V3 held[16][17]; u32 heldAt[16]; int heldN; u32 stood; int asleep, brought; u32 farSince; bool settled; const char *who; u32 last, thrown; };
-static Shoulder sho; static volatile u32 ghost[17]; static volatile bool ghostOn = false;
+static Shoulder sho_[2] = {};
+#define sho sho_[c_two]
+static volatile u32 ghost_[2][17] = {};
+#define ghost ghost_[c_two]
+static volatile bool ghostOn_[2] = {};
+#define ghostOn ghostOn_[c_two]
 // how firmly a part is held: the core stays on the shoulder, thighs and upper arms give a little, the rest hangs
 static float firm(const char *n) {
     if (!sh_limp || !strncmp(n, "Hips", 4) || !strncmp(n, "Spine", 5)) return 1;
@@ -144,7 +180,7 @@ static bool shoulderPull(u32 me, u32 g, u32 now) {
     if (sho.thrown) {                                          // a push for a moment, then he flies; he counts as held until he has landed
         u32 fly = now - sho.thrown;
         if (fly < 120) for (u32 b : parts) { wrv(b + P_LINEAR, {std::cos(yaw) * 4.5f + move.x, std::sin(yaw) * 4.5f + move.y, sh_toss}); wrv(b + P_ANGULAR, {0, 0, 0}); }
-        else if (fly > 2500 || (fly > 500 && len(rdv(parts[0] + P_LINEAR)) < 0.4f)) { dragLine("shoulder: landed after %.1f s, %.1f m from Sam", fly / 1000.0f, len(sub(rdv(parts[0] + P_CENTER), s))); letGo("thrown"); sh_toss = 2.2f; }
+        else if (fly > 2500 || (fly > 500 && len(rdv(parts[0] + P_LINEAR)) < 0.4f)) { dragLine("shoulder: landed after %.1f s, %.1f m from Sam", fly / 1000.0f, len(sub(rdv(parts[0] + P_CENTER), s))); cLetGo("thrown"); sh_toss = 2.2f; }
         return true;
     }
     if (sh_pickAsk) { sh_throw = false; if (sh_pickWay < 0) pickChoose(parts, s, yaw); return true; }      // he lies where he is until Sam's move begins
@@ -169,8 +205,8 @@ static bool shoulderPull(u32 me, u32 g, u32 now) {
     }
     if (sh_put) {                                              // every part follows Blacklist's own way down, seen from where Sam really is
         float t; u32 id = playingNow(me, t); if (!sh_putSam) t = (now - sh_putAt) / 1000.f;
-        else if (id == PUTSAM) sho.lost = 0; else { if (!sho.lost) sho.lost = now; if (now - sho.lost > 150) { dragLine("put-down: Sam does something else, the body drops"); sh_put = false; letGo("put-down interrupted"); return true; } t = -1; }
-        if (t >= PUT_FREE) { dragLine("put-down: done, furthest part on the way %.2f m, hips %.2f m above the floor", sho.putWorst, rdv(parts[0] + P_CENTER).z - s.z); sh_put = false; letGo("put down"); return true; }
+        else if (id == PUTSAM) sho.lost = 0; else { if (!sho.lost) sho.lost = now; if (now - sho.lost > 150) { dragLine("put-down: Sam does something else, the body drops"); sh_put = false; cLetGo("put-down interrupted"); return true; } t = -1; }
+        if (t >= PUT_FREE) { dragLine("put-down: done, furthest part on the way %.2f m, hips %.2f m above the floor", sho.putWorst, rdv(parts[0] + P_CENTER).z - s.z); sh_put = false; cLetGo("put down"); return true; }
         if (t < 0) return true;
         Q4 face = {std::cos(yaw / 2), 0, 0, std::sin(yaw / 2)};
         for (int i = 0; i < 17; i++) {

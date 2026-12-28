@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.5.1**
+Current version: **v1.6.0**
 
 ## H2H Real Comparison
 
@@ -22,7 +22,7 @@ The following comparison shows the original game behavior alongside the restored
 
 ### Body Dragging
 - Grab a body and drag it into the dark. Guards who find a body in the open still raise the alarm.
-- Optional, off by default: also drag living guards you knocked down, for example by sliding into them. They stay limp while you hold them and get back up when you let go (`DragLiving=1`).
+- Optional, off by default: also drag living guards you knocked down, for example by sliding into them. They stay limp while you hold them and get back up when you let go (`DragLivingGuards=1`).
 - Sam holds the body in whichever hand is closer. There is no animation for dragging; his free movement is unchanged.
 
 ### Body Carrying
@@ -53,7 +53,7 @@ The following comparison shows the original game behavior alongside the restored
 
 ### Sharper Shadows
 - Raises the resolution of the game's soft shadows up to four times and lets you reduce their blur.
-- Off by default: the shadows look like the original game until you change `Scale` and `Softness`. Recommended: `Scale=4` and `Softness=0.4`.
+- Off by default: the shadows look like the original game until you change `ShadowResolution` and `ShadowSoftness`. Recommended: `ShadowResolution=4` and `ShadowSoftness=0.4`.
 - Works with the game's soft shadows set to High or Very High.
 - **F11** steps through the softness in game, **F10** compares with the original blur.
 
@@ -68,15 +68,19 @@ The following comparison shows the original game behavior alongside the restored
 
 ### On-Screen Prompts
 - Prompts for interrogating, releasing, throwing, dragging and Force Throw, shown with the game's own button prompts at the bottom left, in its own font and icons.
-- Prefer the mod's old text? Set `NativePrompts=0`.
 - Prompts switch between keyboard keys and controller icons depending on what you used last.
-- The help list and the old text can show controller icons in color or in black and white.
-- Can be hidden completely for HUD-free play.
+- The controls screen (**F1**, or hold **Back**) shows every key and what is switched on. It can show controller icons in color or in black and white.
+- Can be hidden for HUD-free play (`ShowPrompts=0`).
 
 ### Convenience
 - Settings and key bindings in a simple `.ini` file.
 - Reloads itself after checkpoints and level changes (or press **F5**).
-- Works alongside FusionFix's split screen, for player 1. Player 1's controller follows FusionFix's `GamepadPlayer1` setting.
+
+### Split Screen (with FusionFix)
+- Player 2 can interrogate, release, throw, drag and carry too, with the controller buttons and prompts on their own half of the screen.
+- Both of you can carry a body on the shoulder at the same time, each your own.
+- Whose controller is whose follows FusionFix's `GamepadPlayer1` and `GamepadPlayer2` settings.
+- On Linux, the original FusionFix crashed the game in our tests ("General protection fault"), so split screen was tested there with a patched FusionFix, which is not included.
 
 ## Installation
 
@@ -175,30 +179,34 @@ You can use both scripts, in any order. Use the scripts of one version together:
 
 | Setting | What it does |
 |---|---|
-| `[Keys]` | Change any keyboard or controller binding. Set `Melee` to your in-game melee key. |
-| `H2HCamera`, `GodMode`, `Invincible`, `Invisible` | `1` turns the feature on at startup |
-| `Reach` | How close a guard must be to be interrogated |
-| `FarThrow`, `FarThrowUp` | Speed of the far throw, ahead and up, in metres per second |
-| `FarThrowLimp` | How long he stays limp after a far throw, in seconds |
-| `BreakDoors` | `0` keeps doors whole when you throw a guard at them |
-| `BodyDrag` | `0` turns body dragging off (needs a restart) |
-| `DragDistance` | How far away a stuck body can be before Sam lets go, in metres |
-| `DragClimb` | `0` makes Sam let go when he climbs |
-| `DragLiving` | `1` lets Sam also drag and carry living guards he knocked down |
-| `DragCrouched` | `1` allows dragging only while crouched |
-| `BodyCarry` | `0` turns body carrying off |
-| `CarryHold` | How long to hold the drag button to carry, in seconds |
+| `[Keyboard]`, `[Controller]` | Change any key or button. Set `GameMeleeKey` to your in-game melee key. |
+| `ShowPrompts` | `0` hides the mod's prompts |
+| `ShowStartupCredit` | `0` skips the credit and controls hint at the start |
+| `ButtonIconStyle` | `COLOR` or `BW` controller icons on the controls screen |
+| `StartWithGodMode`, `StartWithInvincible`, `StartWithInvisible`, `StartWithTakedownCamera` | `1` turns the feature on at startup |
+| `InterrogateReach` | How close a guard must be to be interrogated (100 = 1 metre) |
+| `FarThrowSpeed`, `FarThrowUpSpeed` | Speed of the far throw, forward and up, in metres per second |
+| `FarThrowLimpSeconds` | How long he stays limp after a far throw |
+| `ThrowsBreakDoors` | `0` keeps doors whole when you throw a guard at them |
+| `DragBodies` | `0` turns body dragging off (needs a restart) |
+| `DragMaxDistance` | How far away a stuck body can be before Sam lets go, in metres |
+| `CarryBodies` | `0` turns body carrying off |
+| `CarryHoldSeconds` | How long to hold the drag button to carry |
 | `MarkLights` | `0` turns marking lights off |
-| `LightSound` | `1` E3 sound if you have it, otherwise the guard sound; `2` always the guard sound; `0` none |
-| `LightVolume` | Volume of the E3 sound, `0` to `100`. It doesn't follow the game's volume setting |
-| `Scale` | Shadow resolution, `1` (original) to `4` (needs a restart) |
-| `Softness` | Shadow blur, `1` (original) to `0.1` (sharpest) |
-| `NativePrompts` | `1` shows prompts in the game's own style, bottom left; `0` uses the mod's old text |
-| `ButtonStyle` | `COLOR` or `BW` controller icons in the mod's own text |
-| `Show` | `0` hides all of the mod's on-screen text |
-| `Intro` | `0` skips the startup credit |
-| `Height`, `Across`, `Size` | Position and size of the mod's own text |
-| `LabelSeconds` | How long the mod's short messages stay before fading |
+| `LightMarkSound` | `1` E3 sound if you have it, otherwise the guard sound; `2` always the guard sound; `0` none |
+| `LightMarkVolume` | Volume of the E3 sound, `0` to `100`. It doesn't follow the game's volume setting |
+| `ShadowResolution` | `1` (original) to `4` (needs a restart) |
+| `ShadowSoftness` | `1` (original) to `0.1` (sharpest) |
+
+**`[Experimental]`**
+
+| Setting | What it does |
+|---|---|
+| `DragLivingGuards` | `1` lets you also drag living guards you knocked down |
+| `ClimbWhileDragging` | `0` makes Sam let go when he climbs |
+| `DragOnlyWhileCrouched` | `1` allows dragging only while crouched |
+
+Every setting has its options in a comment behind it. The settings have new names since v1.6.0. A file from an older version is converted by itself: your values are kept, and the old file is saved as `conviction_uncut_old.ini`.
 
 ## Background & Discovery
 
@@ -238,7 +246,7 @@ The plugin works by:
 - Adding a "shoot the light" action next to each "shoot the trap" action in the game's own list, in memory. Those for lights are switched off in the retail game.
 - Enlarging the game's shadow map and scaling the blur in its shadow shaders, in memory.
 - Putting its prompts into the game's own HUD, by hooking the functions that fill and fade its button prompts.
-- Drawing the help list, messages and the old text through a Direct3D 9 hook using MinHook.
+- Drawing the credit and the controls screen through a Direct3D 9 hook using MinHook.
 
 The plugin also writes `conviction_uncut.log` next to the game's executable for basic debugging information.
 

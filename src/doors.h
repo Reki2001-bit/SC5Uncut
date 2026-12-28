@@ -23,15 +23,15 @@ static V3 b_middle(u32 d) {                               // as the game's move 
 static const char *b_shut(u32 d) {                        // doors the level wants shut
     for (const char *n : {"m_bLocked", "m_bUncrossable", "m_bUnlockedByDualEntry"}) { u32 at, bit; if (!i_flag(d, "Door", n, at, bit)) return "its settings are not known"; if (rd32(at) & bit) return n; } return NULL;
 }
-static void b_smash(u32 d, V3 dir) {
+static void b_smash(u32 d, V3 dir, u32 by) {
     V3 at = b_middle(d); typedef void(__attribute__((thiscall)) *User)(u32, u32); typedef void(__attribute__((thiscall)) *Smash)(u32, const V3 *, const V3 *);
     u32 user = rd32(rd32(d) + 0x6C0); bool known = user >= 0x401000 && user < 0xF29000;
-    if (known) ((User)(uintptr_t)user)(d, sam); ((Smash)(uintptr_t)DOOR_SMASH)(d, &dir, &at); if (known) ((User)(uintptr_t)user)(d, 0);
+    if (known) ((User)(uintptr_t)user)(d, by); ((Smash)(uintptr_t)DOOR_SMASH)(d, &dir, &at); if (known) ((User)(uintptr_t)user)(d, 0);
 }
 static void b_frame() {                                   // the game's thread, every picture
     if (!b_on) return; Breaker &b = b_now; u32 t = GetTickCount() - b.at;
-    if (t > 3000 || !samValid() || sam != b.me || rd32(b.man) != GUARD_VT) { b_on = false; return; }
-    V3 man = rdv(b.man + 0x94), me = rdv(sam + 0x94); if (t < 900 && std::hypot(man.x - b.from.x, man.y - b.from.y) < 25) return;      // still in Sam's hands
+    if (t > 3000 || rd32(b.me) != SAM_VT || !samValid() || rd32(b.man) != GUARD_VT) { b_on = false; return; }
+    V3 man = rdv(b.man + 0x94), me = rdv(b.me + 0x94); if (t < 900 && std::hypot(man.x - b.from.x, man.y - b.from.y) < 25) return;      // still in Sam's hands
     std::vector<V3> pts; float fast = 0; for (u32 p : bodyParts(b.man)) { V3 v = rdv(p + P_LINEAR), c = rdv(p + P_CENTER); float ahead = v.x * b.fc + v.y * b.fs; if (ahead > .8f) fast = std::max(fast, ahead), pts.push_back({c.x * 100, c.y * 100, c.z * 100}); }
     V3 near_ = pts.empty() ? man : pts[0]; float early = std::min(fast * 4, 40.f);      // the way he makes in 0.04 s: a far throw is quick, the door must be open before he bounces off
     EnterCriticalSection(b_lock()); std::vector<u32> all = b_doors; LeaveCriticalSection(b_lock());
@@ -45,8 +45,8 @@ static void b_frame() {                                   // the game's thread, 
         if (!by) continue; const char *why = b_shut(d); if (why) { if (!b.told) { b.told = true; note("doors: he hits a door that stays shut (%s)", why); } continue; }
         V3 dir = {b.fc, b.fs, 0}; b_on = false; u32 twin = 0; for (const char *n : {"m_pDoor", "m_pSecondDoor"}) { u32 o = w_object(frame, n); if (o && o != d) twin = o; }
         note("doors: %s hits a %s door after %.2f s, %.0f cm from its middle", by, rd8(d + D_TYPE) == 2 ? "glass" : "wooden", t / 1000.f, std::hypot(man.x - c.x, man.y - c.y));
-        b_smash(d, dir); bool two = twin && b_whole(twin) && !b_shut(twin); if (two) b_smash(twin, dir);
+        b_smash(d, dir, b.me); bool two = twin && b_whole(twin) && !b_shut(twin); if (two) b_smash(twin, dir, b.me);
         note("doors: broken %d%s", (rd32(d + D_FLAGS) & 8) || rd8(d + D_STATE + 1) > 4, two ? ", with its second wing" : ""); return;
     }
 }
-static void b_arm(u32 man, float fc, float fs) { b_on = false; if (!cfg.breakDoors || !man || !b_code()) return; b_now = {man, sam, GetTickCount(), fc, fs, rdv(man + 0x94), false}; MemoryBarrier(); doorFrame = b_frame; b_on = true; }
+static void b_arm(u32 man, float fc, float fs, u32 me) { b_on = false; if (!cfg.breakDoors || !man || !b_code()) return; b_now = {man, me, GetTickCount(), fc, fs, rdv(man + 0x94), false}; MemoryBarrier(); doorFrame = b_frame; b_on = true; }

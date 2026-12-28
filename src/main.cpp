@@ -130,7 +130,8 @@ std::string readIniText() {
     std::string old;
     if (readFile(g_dir + "conviction_shadows.ini", old)) text = withShadowIni(text, old);
     std::string full = completeIni(text, missing);
-    if (found && !missing) return text;
+    if (found && !missing && !oldLayout(text)) return text;
+    if (found && text.find("[Experimental]") == std::string::npos) if (FILE *o = fopen((g_dir + "conviction_uncut_old.ini").c_str(), "wb")) { fwrite(text.data(), 1, text.size(), o); fclose(o); logLine("settings: new names, the old file is kept as conviction_uncut_old.ini"); }
     FILE *f = fopen(path.c_str(), "wb");          // new file, or one from an older version
     if (f) { fputs(full.c_str(), f); fclose(f); }
     return full;
@@ -148,15 +149,18 @@ struct PadState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry;
 typedef DWORD (WINAPI *XGetState_t)(DWORD, PadState *);
 static XGetState_t xget = NULL;
 
+static int g_otherPad = -1;                        // player 2's controller in split screen, 0 to 3
 static void readInput(Input &in) {
     memset(&in, 0, sizeof in);
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     in.foreground = pid == GetCurrentProcessId();
     for (int k = 1; k < 256; k++) in.key[k] = (GetAsyncKeyState(k) & 0x8000) != 0;
-    static const int splitPad = [] { std::string t; for (const char *d : {"scripts\\", "", "plugins\\"}) if (readFile(g_dir + d + "SplinterCellConviction.FusionFix.ini", t)) break; return firstPad(t); }();
-    PadState s; int pad = g_split ? splitPad : 0; in.noPad = pad < 0;       // in split screen FusionFix decides whose controller is whose
+    static std::string fix; static const bool known = [] { for (const char *d : {"scripts\\", "", "plugins\\"}) if (readFile(g_dir + d + "SplinterCellConviction.FusionFix.ini", fix)) return true; return false; }(); (void)known;
+    static const int splitPad = firstPad(fix), otherPad = secondPad(fix);
+    g_otherPad = otherPad; PadState s; int pad = g_split ? splitPad : 0; in.noPad = pad < 0;       // in split screen FusionFix decides whose controller is whose
     if (pad >= 0 && xget && xget(pad, &s) == 0) { in.buttons = s.buttons; in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; }
+    if (g_split && otherPad >= 0 && otherPad != pad && xget && xget(otherPad, &s) == 0) { in.buttons2 = s.buttons; in.lx2 = s.lx; in.ly2 = s.ly; }
 }
 
 // ------------------------------------------------------------------ body dragging
@@ -171,7 +175,10 @@ static volatile bool g_switchReady = false;
 bool ragdollReady() { return g_switchReady; }
 static void __attribute__((thiscall)) hkSetMode(void *rag, int mode) {
     int m = mode & 255;
-    if (heldRag && (u32)(uintptr_t)rag == heldRag && m != 3) { refusedMode = m; InterlockedIncrement(&refused); return; }
+    bool one = heldRag && (u32)(uintptr_t)rag == heldRag && m != 3, two = heldRag2 && (u32)(uintptr_t)rag == heldRag2 && m != 3;
+    if (one) { refusedMode = m; InterlockedIncrement(&refused); }
+    if (two) { refusedMode2 = m; InterlockedIncrement(&refused2); }
+    if (one || two) return;
     oSetMode(rag, mode);
 }
 static int __attribute__((thiscall)) hkStep(void *self) {
@@ -232,21 +239,24 @@ static DWORD WINAPI bodySearch(LPVOID) {
     }
 }
 static DWORD WINAPI bodyRun(LPVOID) {
-    long seen = dragPresses;
+    long seen = dragPresses, seen2 = dragPresses2;
     for (;; Sleep(4)) {
         EnterCriticalSection(&g_bodyLock); u32 me = g_bodySam; std::vector<u32> all = g_bodyGuards; LeaveCriticalSection(&g_bodyLock);
         bool pressed = dragPresses != seen; seen = dragPresses;
-        if (!isSam(me)) { forgetBodies(); continue; }
+        if (!isSam(me)) { forgetBodies(); letGo2("no player 1 (loading?)"); continue; }
         bodyStep(me, all, pressed);
+        u32 two = g_split ? g_secondSam : 0; bool pressed2 = dragPresses2 != seen2; seen2 = dragPresses2;
+        if (two && two != me && isSam(two)) bodyStep2(two, pressed2); else letGo2("no player 2");
     }
 }
 
 static DWORD g_mainThread = 0;
+static void tellSecond(const std::string &text);        // tips.h
 static void publish(const std::string &text) {
     EnterCriticalSection(&g_lock);
     snprintf(g_hud.text, sizeof g_hud.text, "%s", text.c_str());
-    g_hud.x = cfg.across; g_hud.y = cfg.height; g_hud.size = cfg.size; g_hud.mono = cfg.monoButtons;
-    LeaveCriticalSection(&g_lock);
+    g_hud.mono = cfg.monoButtons;
+    LeaveCriticalSection(&g_lock); tellSecond(secondText());
 }
 static void pump() {
     static DWORD last = 0;
@@ -262,11 +272,12 @@ static void pump() {
 #include "lights.h"
 #include "carry.h"
 #include "inter.h"
+#include "pads.h"
 #include "split.h"
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.5.1 started ---");
+    logLine("--- conviction_uncut v1.6.0 started ---");
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early
@@ -278,7 +289,7 @@ static DWORD WINAPI run(LPVOID) {
     if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
     CreateThread(NULL, 0, tipThread, NULL, 0, NULL);
     CreateThread(NULL, 0, lightThread, NULL, 0, NULL);
-    CreateThread(NULL, 0, interThread, NULL, 0, NULL);
+    CreateThread(NULL, 0, interThread, NULL, 0, NULL); CreateThread(NULL, 0, interThread2, NULL, 0, NULL);
     Input in;
     while (true) {
         readInput(in);
@@ -296,7 +307,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         GetModuleFileNameA(NULL, path, MAX_PATH);
         std::string p = path;
         g_dir = p.substr(0, p.find_last_of("\\/") + 1);
-        InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_scanLock); InitializeCriticalSection(&g_bodyLock); InitializeCriticalSection(&g_shadowLock);
+        InitializeCriticalSection(&o_lock); InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_scanLock); InitializeCriticalSection(&g_bodyLock); InitializeCriticalSection(&g_shadowLock);
         CreateThread(NULL, 0, run, NULL, 0, NULL);
     }
     return TRUE;

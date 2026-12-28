@@ -28,6 +28,7 @@ static const u32 THROW_ADDR = 0x007530A0, DEFAULT_STATE_FUNC = 0x004DA5D4;
 
 struct Input { bool key[256]; unsigned buttons; int lx, ly, rx, ry; bool foreground, drawing;
     bool noPad;                         // split screen: player 1 plays with the keyboard, every controller belongs to someone else
+    unsigned buttons2; int lx2, ly2;    // split screen: player 2's controller
 };
 
 #include "config.h"
@@ -150,21 +151,26 @@ static bool setInvisible(bool on) {
 static u32 sam = 0, sm = 0;
 // Split screen (FusionFix) has two players in one game. The mod belongs to player 1.
 static volatile bool g_split = false;                  // two players are on the screen (tips.h)
-static volatile u32 g_firstSam = 0;                    // player 1's character, once known (split.h)
-static int firstPad(const std::string &ini) {          // GamepadPlayer1 in FusionFix's settings: 1 to 4, 0 = keyboard. Returns 0 to 3, or -1
-    std::string all = "\n" + lower(ini); size_t s = all.find("\n[splitscreen]"); if (s == std::string::npos) return -1;
-    size_t end = all.find("\n[", s + 2), k = all.find("\ngamepadplayer1", s), e = k == std::string::npos ? k : all.find('=', k);
-    if (e == std::string::npos || e > end || e > all.find('\n', k + 1)) return -1;
+static volatile u32 g_firstSam = 0, g_secondSam = 0;   // the two characters, once known (split.h)
+static int padOf(const std::string &ini, const char *key, int none) {      // GamepadPlayer1 or 2 in FusionFix's settings: 1 to 4, 0 = keyboard. Returns 0 to 3, or -1; none = without the setting
+    std::string all = "\n" + lower(ini); size_t s = all.find("\n[splitscreen]"); if (s == std::string::npos) return none;
+    size_t end = all.find("\n[", s + 2), k = all.find(std::string("\n") + key, s), e = k == std::string::npos ? k : all.find('=', k);
+    if (e == std::string::npos || e > end || e > all.find('\n', k + 1)) return none;
     int n = atoi(all.c_str() + e + 1); return n >= 1 && n <= 4 ? n - 1 : -1;
 }
+static int firstPad(const std::string &ini) { return padOf(ini, "gamepadplayer1", -1); }
+static int secondPad(const std::string &ini) { return padOf(ini, "gamepadplayer2", 0); }
 static std::vector<u32> guards;
 static u32 flagged = 0;                                // the guard being interrogated
-static std::map<u32, u32> i_flags;                    // guards the game may interrogate for the length of one press -> their own value
+static std::map<u32, u32> i_flags, i_flags2;          // guards the game may interrogate for the length of one press -> their own value (2 = for player 2)
+static u32 flagged2 = 0;
 
-static void unflag() {
-    for (auto &f : i_flags) if (rd32(f.first) == GUARD_VT) wr32(f.first + 0xA54, f.second);
-    i_flags.clear(); flagged = 0;
+static void unflagOf(std::map<u32, u32> &mine, const std::map<u32, u32> &other) {      // guards the other player is about to grab stay allowed
+    for (auto &f : mine) if (rd32(f.first) == GUARD_VT && !other.count(f.first)) wr32(f.first + 0xA54, f.second);
+    mine.clear();
 }
+static void unflag() { unflagOf(i_flags, i_flags2); flagged = 0; }
+static void unflag2() { unflagOf(i_flags2, i_flags); flagged2 = 0; }
 static bool samValid() {
     return sam && sm && rd32(sam) == SAM_VT && rd32(sam + 0x728) == sm && rd32(sm + 0x40) == sam;
 }
@@ -176,37 +182,52 @@ static void findSam() {
         if (m > 0x1000000 && rd32(m + 0x40) == o && className(rd32(m + 0x30)) != "") { sam = o; sm = m; return; }
     }
 }
-static std::string samState() { return sm ? className(rd32(sm + 0x30)) : ""; }
-static bool interrogating() {
-    std::string n = samState();
+// The functions below mean player 1 unless they are given player 2's state machine or character.
+static u32 secondSm() {                                // 0 = there is no player 2
+    u32 o = g_split ? g_secondSam : 0, m = o && o != sam && rd32(o) == SAM_VT ? rd32(o + 0x728) : 0;
+    return m > 0x1000000 && rd32(m + 0x40) == o ? m : 0;
+}
+static std::string samState(u32 m = 0) { if (!m) m = sm; return m ? className(rd32(m + 0x30)) : ""; }
+static bool interrogating(u32 m = 0) {
+    std::string n = samState(m);
     return n.find("Interrogat") != std::string::npos || n == "BrutalizeEnemyState";
 }
-static float guardFar(u32 g) {
-    float dx = rdf(g + 0x94) - rdf(sam + 0x94), dy = rdf(g + 0x98) - rdf(sam + 0x98), dz = rdf(g + 0x9C) - rdf(sam + 0x9C);
+static float guardFar(u32 g, u32 me = 0) {
+    if (!me) me = sam;
+    float dx = rdf(g + 0x94) - rdf(me + 0x94), dy = rdf(g + 0x98) - rdf(me + 0x98), dz = rdf(g + 0x9C) - rdf(me + 0x9C);
     return std::sqrt(dx*dx + dy*dy + dz*dz);
 }
-static u32 nearestGuard(float reach) {                 // living ones only
+// A living guard Sam could reach. The game also keeps guards who are not in the level (yet, or any more): alive, with a place, but without this status bit
+// (Linux log of 2026-12-29: all 267 real ones had it, none of the 21 others). And nobody is grabbed through a floor.
+static const u32 HERE_BIT = 0x1000;
+static bool guardHere(u32 o, u32 me = 0) {
+    if (rd32(o) != GUARD_VT || (int)rd32(o + 0x55C) <= 0 || !(rd32(o + 0x680) & HERE_BIT)) return false;
+    return std::fabs(rdf(o + 0x9C) - rdf((me ? me : sam) + 0x9C)) < 120;
+}
+static u32 nearestGuard(float reach, u32 me = 0) {                 // living ones only
     u32 best = 0;
-    for (u32 o : guards) if (rd32(o) == GUARD_VT && (int)rd32(o + 0x55C) > 0) { float d = guardFar(o); if (d < reach) { best = o; reach = d; } }
+    for (u32 o : guards) if (guardHere(o, me)) { float d = guardFar(o, me); if (d < reach) { best = o; reach = d; } }
     return best;
 }
 // The game's own grab decides which guard it takes, so everyone in reach is allowed: nobody is killed by mistake.
-static int flagNear(float reach) {
-    unflag();
-    for (u32 o : guards) if (rd32(o) == GUARD_VT && (int)rd32(o + 0x55C) > 0 && guardFar(o) < reach) {
-        u32 own = rd32(o + 0xA54); i_flags[o] = own; wr32(o + 0xA54, (own | 0x20) & ~0x10u);
+static int flagNear(float reach, u32 me = 0) {
+    if (me) unflag2(); else unflag();
+    std::map<u32, u32> &mine = me ? i_flags2 : i_flags, &other = me ? i_flags : i_flags2;
+    for (u32 o : guards) if (guardHere(o, me) && guardFar(o, me) < reach) {
+        auto had = other.find(o); u32 own = had != other.end() ? had->second : rd32(o + 0xA54); mine[o] = own; wr32(o + 0xA54, (own | 0x20) & ~0x10u);
     }
-    return (int)i_flags.size();
+    return (int)mine.size();
 }
-static void release(const char *by, unsigned buttons) {
+static void release(const char *by, unsigned buttons, u32 m = 0) {
     if (rd8(DEFAULT_STATE_FUNC) != 0x8D || rd8(DEFAULT_STATE_FUNC + 1) != 0x41 || rd8(DEFAULT_STATE_FUNC + 2) != 0x2C) {
         logLine("release: game code differs"); return;
     }
-    if (samValid() && samState() == "InterrogateWalkState" && ids.count("interrogatedropstate")) {
-        u32 old = rd32(sm + 0x2C);
-        wr32(sm + 0x2C, ids["interrogatedropstate"]);
-        callThis(DEFAULT_STATE_FUNC, sm);
-        wr32(sm + 0x2C, old);
+    bool there = m || samValid(); if (!m) m = sm;
+    if (there && samState(m) == "InterrogateWalkState" && ids.count("interrogatedropstate")) {
+        u32 old = rd32(m + 0x2C);
+        wr32(m + 0x2C, ids["interrogatedropstate"]);
+        callThis(DEFAULT_STATE_FUNC, m);
+        wr32(m + 0x2C, old);
         char msg[80];
         snprintf(msg, sizeof msg, "released by %s (controller buttons %04X)", by, buttons);
         logLine(msg);

@@ -5,21 +5,19 @@ bool shadowsReady();
 static volatile bool shadowOriginal = false;   // the game's own shadow blur, to compare
 
 static bool usingPad = false, helpOpen = false, introPending = true, introOn = false;
-static u32 drawingSince = 0, helpAt = 0, introAt = 0, toastAt = 0, lastTry = 0;
+static u32 drawingSince = 0, helpAt = 0, introAt = 0, lastTry = 0;
 static u32 grabAt = 0, grabUp = 0; static int grabKey = 0; static volatile bool grabOn = false; static volatile u32 grabMan = 0;       // V: one interrogation grab, from the press until it is over
-static std::string toast;
 static std::map<std::string, bool> overrides;     // hotkey choices
 static bool down[256];
 static bool wasMode = false, wasRelKey = false, wasRelPad = false, wasThrow = false;
-static volatile long dragPresses = 0;      // the body thread picks these up
 static bool wasPadOn = false;
 static u32 helpPadSince = 0;            // when the controller help button went down
 static bool helpPadShown = false;
 static u32 forceAt = 0;                 // a one-press force throw is in progress
 static int forceKey = 0;
 
-static void say(const std::string &s) { toast = s; toastAt = ticks(); }
-static const char *volatile sayLater = NULL;               // a message from another thread, shown by the main one
+static void say(const std::string &s) { logLine(s.c_str()); }       // the controls screen shows what is on
+static const char *volatile sayLater = NULL;               // a message from another thread
 static bool keyHeld(const Input &in, int k) { return k > 0 && k < 256 && in.key[k]; }
 static bool padHeld(const Input &in, const Combo &c) { return c.mask && (in.buttons & c.mask) == c.mask; }
 
@@ -60,31 +58,44 @@ static void toggle(const char *name, bool current, bool (*apply)(bool), const ch
 static bool (*volatile carryHas)() = NULL, (*volatile carryCan)() = NULL, (*volatile carryStill)() = NULL, (*volatile samCrouched)() = NULL;
 static volatile bool interCan = false, interFar = false; static volatile int interAsk = 0; static const Combo INTER_PAD = {{"X"}, 0x4000};   // the throw while interrogating: 9 no direction (the prototype's backward), 1 forward, 3 right, 5 back (retail's), 7 left
 static const float ASK_NEAR = 200;                    // the prompt shows this close to a living guard
-static volatile bool carryAsk = false, carryBusy = false, carryThrowHeld = false;
+// wants to carry, is lifting, and holds the throw button
+static volatile bool carryAsk_[2] = {};
+#define carryAsk carryAsk_[c_two]
+static volatile bool carryBusy_[2] = {};
+#define carryBusy carryBusy_[c_two]
+static volatile bool carryThrowHeld_[2] = {};
+#define carryThrowHeld carryThrowHeld_[c_two]
 static bool says(bool (*f)()) { return f && f(); }
 static bool mayDrag() { return !cfg.dragCrouched || dragging || says(samCrouched); }
-static bool onShoulder() { return shoulder && dragging; }
+static bool onShoulder() { return shoulder_[0] && dragging; }
+static bool onShoulder2() { return shoulder_[1] && dragging2; }
 static bool carryMoves() { return sh_put || sh_heave || sh_pick || sh_pickAsk || sho.thrown || carryBusy || carryAsk; }
+static bool lifting(bool two) { return carryAsk_[two] || carryBusy_[two]; }
+static bool (*volatile secondCrouched)() = NULL, (*volatile carryCan2)() = NULL;
+static bool mayDrag2() { return !cfg.dragCrouched || dragging2 || says(secondCrouched); }
 // The drag key: tapped = drag or let go, held = carry. Carrying: put him down, or drop him while walking.
-static void grip(bool held) {
-    static u32 since = 0; static bool was = false, used = false; u32 now = ticks();
-    if (held && !was) {
-        since = now; used = false;
-        if (onShoulder()) {
-            used = true;
-            if (sh_pick || sh_pickAsk) dragPresses = dragPresses + 1;
-            else if (!carryMoves()) { if (says(carryStill)) sh_putAsk = true; else dragPresses = dragPresses + 1; }
-        } else if (carryBusy || carryAsk) used = true;
-        else if (!says(carryHas)) { used = true; if (mayDrag()) dragPresses = dragPresses + 1; }
+struct Grip { u32 since; bool was, used; };
+static void gripStep(Grip &g, bool held, bool two) {
+    As as(two); u32 now = ticks(); auto press = [&] { if (two) dragPresses2 = dragPresses2 + 1; else dragPresses = dragPresses + 1; }; auto may = [&] { return two ? mayDrag2() : mayDrag(); };
+    if (held && !g.was) {
+        g.since = now; g.used = false;
+        if (two ? onShoulder2() : onShoulder()) {
+            g.used = true;
+            if (sh_pick || sh_pickAsk) press();
+            else if (!carryMoves()) { if (says(carryStill)) sh_putAsk = true; else press(); }
+        } else if (lifting(two)) g.used = true;
+        else if (!says(carryHas)) { g.used = true; if (may()) press(); }
     }
-    if (held && !used && now - since >= (u32)(cfg.carryHold * 1000) && says(carryCan)) { used = true; carryAsk = true; }
-    if (!held && was && !used && mayDrag()) dragPresses = dragPresses + 1;
-    was = held;
+    if (held && !g.used && now - g.since >= (u32)(cfg.carryHold * 1000) && says(two ? carryCan2 : carryCan)) { g.used = true; carryAsk = true; }
+    if (!held && g.was && !g.used && may()) press();
+    g.was = held;
 }
-static void carryThrow(bool held) {
-    static bool was = false; carryThrowHeld = held;          // the game's own moves stay blocked until it is let go
-    if (held && !was && onShoulder() && !carryMoves()) sh_heaveAsk = true;
-    was = held;
+static void grip(bool held) { static Grip g; gripStep(g, held, false); }
+static void grip2(bool held) { static Grip g; gripStep(g, held, true); }      // player 2 in split screen
+static void carryThrow(bool held, bool two) {
+    static bool was[2] = {}; As as(two); carryThrowHeld = held;          // the game's own moves stay blocked until it is let go
+    if (held && !was[two] && (two ? onShoulder2() : onShoulder()) && !carryMoves()) sh_heaveAsk = true;
+    was[two] = held;
 }
 
 static std::string tag(const Bind &k, const Combo &c) {
@@ -95,8 +106,66 @@ static std::string tag(const Bind &k, const Combo &c) {
     }
     return k.key ? "[" + k.name + "] " : "";
 }
+// ---- player 2 in split screen, with his controller
+static volatile bool grabOn2 = false, interFar2 = false, press2 = false; static volatile u32 grabMan2 = 0; static u32 grabAt2 = 0; static volatile int interAsk2 = 0;      // press2: his B button is held for him (pads.h)
+static bool interrogating2() { u32 m = secondSm(); return m && interrogating(m); }
+static std::string padTag(const Combo &c) { std::string s; for (size_t i = 0; i < c.names.size(); i++) s += (i ? "+{" : "{") + c.names[i] + "}"; return s.empty() ? s : s + " "; }
+static std::string twiceText(const std::string &let, const std::string &t, bool can) { return let + "RELEASE" + (can && !let.empty() && !t.empty() ? "\n" + t.substr(0, t.size() - 1) + t + "FAR THROW\n" + t + "THROW" : ""); }
+static std::string secondText() {                          // for his own half of the screen
+    As two(true); u32 m = cfg.hud ? secondSm() : 0; if (!m) return ""; std::string st = samState(m);
+    if (st.find("HumanShield") != std::string::npos) { std::string t = padTag(cfg.throwPad); return t.empty() ? "" : t.substr(0, t.size() - 1) + "+{B} FORCE THROW"; }
+    if (interrogating(m)) { std::string let = padTag(cfg.releasePad); return st == "InterrogateDropState" || let.empty() ? "" : twiceText(let, padTag(INTER_PAD), st == "InterrogateWalkState" && interCan); }
+    std::string grab = cfg.bodyDrag ? padTag(cfg.dragPad) : ""; std::string fling = padTag(cfg.carryThrowPad), lift = !grab.empty() && says(carryCan2) ? "HOLD " + grab + "CARRY BODY" : "";
+    if (onShoulder2()) return carryMoves() || grab.empty() ? "" : grab + (says(carryStill) ? "PUT DOWN BODY" : "LET GO") + (fling.empty() ? "" : "\n" + fling + "THROW BODY");
+    if (dragging2) return grab.empty() ? "" : grab + "LET GO" + (lift.empty() ? "" : "\n" + lift);
+    if (lifting(true)) return "";
+    std::string ask = !grabOn2 && nearestGuard(ASK_NEAR, g_secondSam) ? padTag(cfg.interrogatePad) : ""; if (!ask.empty()) ask += "INTERROGATE";
+    if (!grab.empty() && bodyNear2 && (mayDrag2() || !lift.empty())) { if (!mayDrag2()) return lift; if (lift.empty()) lift = ask; return grab + "DRAG BODY" + (lift.empty() ? "" : "\n" + lift); }
+    return ask;
+}
+// The throw button while interrogating. Pressed twice = the far throw. Alone, it waits a moment for the second press; with a direction the throw has
+// begun, and its first second is long enough
+struct ThrowPress { bool was; u32 lone, ahead; };
+static void throwPress(ThrowPress &p, bool held, bool walks, int x, int y, volatile int &ask, volatile bool &isFar) {
+    u32 at = ticks();
+    if (held && !p.was && interCan) {
+        if (p.lone && walks) { p.lone = 0; isFar = true; ask = 1; }
+        else if (p.ahead && at - p.ahead <= 400) { p.ahead = 0; isFar = true; }
+        else if (walks) {
+            int way = x > 0 ? 3 : x < 0 ? 7 : y > 0 ? 1 : y < 0 ? 5 : 9;
+            isFar = false; p.lone = p.ahead = 0;
+            if (way == 9) p.lone = at ? at : 1; else { ask = way; if (way == 1) p.ahead = at ? at : 1; }
+        }
+    }
+    if (p.lone && (!walks || at - p.lone > 300)) { p.lone = 0; if (walks) ask = 9; }
+    p.was = held;
+}
+static void stickWay(int lx, int ly, int &x, int &y) { if (abs(lx) > abs(ly)) x = (lx > 12000) - (lx < -12000); else y = (ly > 12000) - (ly < -12000); }
+static void second(const Input &in) {                      // main thread, every step
+    static bool wasGrab = false, wasLet = false; static u32 up = 0; static ThrowPress tp; u32 m = nameBase ? secondSm() : 0, me = g_secondSam;
+    auto pad = [&](const Combo &c) { return c.mask && (in.buttons2 & c.mask) == c.mask; };
+    if (!m) { if (grabOn2) { unflag2(); grabOn2 = false; } press2 = false; wasGrab = wasLet = false; tp = ThrowPress(); return; }
+    std::string st = samState(m); bool ask = pad(cfg.interrogatePad), busy = interrogating(m), walks = st == "InterrogateWalkState";
+    if (ask && !wasGrab && !grabOn2 && !busy && !dragging2 && !lifting(true) && st.find("HumanShield") == std::string::npos) {
+        guards = objects(GUARD_VT); int n = flagNear(cfg.reach, me);
+        if (n) { grabMan2 = nearestGuard(cfg.reach, me); grabAt2 = ticks(); up = 0; grabOn2 = true; }
+        logLine(("player 2, interrogate: " + std::to_string(n) + " guards in reach, he is in: " + st).c_str());
+    }
+    wasGrab = ask;
+    if (grabOn2) {
+        u32 t = ticks() - grabAt2; press2 = t >= 60 && t < 160; if (t >= 160 && !up) up = ticks();
+        if (busy && (!flagged2 || (walks && guardFar(flagged2, me) > 60))) { u32 g = nearestGuard(cfg.reach, me); if (g && (!flagged2 || guardFar(g, me) < 60)) flagged2 = g; }
+        if (!busy && up && (flagged2 || ticks() - up > 900)) {
+            if (!flagged2) logLine(("player 2, interrogate: the game did not grab anyone, he is in: " + st).c_str());
+            unflag2(); grabOn2 = false;
+        }
+    }
+    int x = 0, y = 0; stickWay(in.lx2, in.ly2, x, y);
+    throwPress(tp, (in.buttons2 & 0x30F) == 0 && pad(INTER_PAD), interCan && walks, x, y, interAsk2, interFar2);
+    bool let = pad(cfg.releasePad); if (let && !wasLet) release("player 2", in.buttons2, m); wasLet = let;
+}
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.5.1\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.6.0\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -115,9 +184,9 @@ static std::string helpText() {
         bool carry = says(carryHas); row(cfg.drag, &cfg.dragPad, "DRAG BODY / LET GO");
         if (carry) { row(cfg.drag, &cfg.dragPad, "CARRY BODY", "HOLD "); row(cfg.carryThrow, &cfg.carryThrowPad, "THROW CARRIED BODY"); }
     }
-    row(cfg.god, NULL, "GOD MODE");
-    row(cfg.invisible, NULL, "INVISIBLE");
-    row(cfg.h2h, NULL, "H2H TAKEDOWN CAMERA");
+    row(cfg.god, NULL, godOn ? "GOD MODE: ON" : "GOD MODE: OFF");
+    row(cfg.invisible, NULL, invisibleOn ? "INVISIBLE: ON" : "INVISIBLE: OFF");
+    row(cfg.h2h, NULL, h2hOn ? "TAKEDOWN CAMERA: ON" : "TAKEDOWN CAMERA: OFF");
     if (shadowsReady()) { row(cfg.softer, NULL, "SHADOW SOFTNESS"); row(cfg.compare, NULL, "ORIGINAL SHADOW BLUR"); }
     row(cfg.reload, NULL, "RELOAD MOD");
     std::string keys = cfg.help.key ? "[" + cfg.help.name + "]" : "";
@@ -149,7 +218,7 @@ static std::string screenText() {
         if (now - helpAt < 12000) return helpText();
         helpOpen = false;
     }
-    if (!toast.empty() && now - toastAt < cfg.labelMs) return toast;
+    if (!cfg.hud) return "";                              // no prompts
     if (samValid() && samState().find("HumanShield") != std::string::npos) {
         std::string t = tag(cfg.throwKey, cfg.throwPad);
         if (t.empty()) return "";
@@ -159,12 +228,12 @@ static std::string screenText() {
     if (samValid() && interrogating()) {
         if (samState() == "InterrogateDropState") return "";        // already letting go or throwing
         bool walk = samState() == "InterrogateWalkState"; std::string let = tag(cfg.release, cfg.releasePad), t = tag(cfg.throwKey, INTER_PAD);
-        return let + "RELEASE" + (walk && interCan && !let.empty() && !t.empty() ? "\n" + t.substr(0, t.size() - 1) + t + "FAR THROW\n" + t + "THROW" : "");
+        return twiceText(let, t, walk && interCan);
     }
     std::string grab = tag(cfg.drag, cfg.dragPad), fling = tag(cfg.carryThrow, cfg.carryThrowPad), lift = !grab.empty() && says(carryCan) ? "HOLD " + grab + "CARRY BODY" : "";
     if (onShoulder()) return carryMoves() ? "" : grab + (says(carryStill) ? "PUT DOWN BODY" : "LET GO") + (fling.empty() ? "" : "\n" + fling + "THROW BODY");
     if (dragging) return grab + "LET GO" + (lift.empty() ? "" : "\n" + lift);
-    if (!samValid() || carryBusy || carryAsk) return "";
+    if (!samValid() || lifting(false)) return "";
     std::string ask = !grabOn && nearestGuard(ASK_NEAR) ? tag(cfg.interrogate, cfg.interrogatePad) : ""; if (!ask.empty()) ask += "INTERROGATE";
     if (bodyNear && (mayDrag() || !lift.empty())) {
         if (!mayDrag()) return lift;
@@ -181,7 +250,7 @@ static bool tap(const Input &in, const Bind &b) {
 }
 // The keys that need no memory search, and the text. Also called during a search, so it must never start one.
 static std::string quick(Input &in) {
-    if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = 0; in.lx = in.ly = in.rx = in.ry = 0; }
+    if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = in.buttons2 = 0; in.lx2 = in.ly2 = in.lx = in.ly = in.rx = in.ry = 0; }
 
     // which device was used last, so prompts show the right buttons
     if (in.noPad) usingPad = false;
@@ -211,15 +280,17 @@ static std::string quick(Input &in) {
         for (float x : {0.7f, 0.4f, 0.25f, 0.1f}) if (x < cfg.softness - 0.001f) { next = x; break; }
         cfg.softness = next; shadowOriginal = false;
         char b[16]; snprintf(b, sizeof b, "%g", (double)next);
-        saveSetting("Softness", b); say(std::string("SHADOW SOFTNESS ") + b);
+        saveSetting("ShadowSoftness", b); say(std::string("SHADOW SOFTNESS ") + b);
     }
     if (compare && shadowsReady()) { shadowOriginal = !shadowOriginal; say(shadowOriginal ? "ORIGINAL SHADOW BLUR" : "YOUR SHADOW BLUR"); }
 
     if (cfg.bodyDrag) {
         grip(keyHeld(in, cfg.drag.key) || padHeld(in, cfg.dragPad));
-        carryThrow(keyHeld(in, cfg.carryThrow.key) || padHeld(in, cfg.carryThrowPad));
+        grip2(cfg.dragPad.mask && (in.buttons2 & cfg.dragPad.mask) == cfg.dragPad.mask);
+        carryThrow(keyHeld(in, cfg.carryThrow.key) || padHeld(in, cfg.carryThrowPad), false);
+        carryThrow(cfg.carryThrowPad.mask && (in.buttons2 & cfg.carryThrowPad.mask) == cfg.carryThrowPad.mask, true);
     }
-    return cfg.hud ? screenText() : "";
+    return screenText();
 }
 
 // call about every 10 ms; returns the on-screen text
@@ -249,24 +320,11 @@ static std::string step(const Input &raw) {
     if (forceAt && forceKey && ticks() - forceAt >= 80) { sendKey(forceKey, false); forceKey = 0; }
     if (forceAt && ticks() - forceAt >= 600) forceAt = 0;
 
-    static bool wasInter = false; bool inter = keyHeld(in, cfg.throwKey.key) || (in.buttons & 0x30F) == 0 && padHeld(in, INTER_PAD);
-    // pressed twice = the far throw. Alone, the key waits a moment for the second press; with W the throw has begun, and its first second is long enough
-    static u32 lone = 0, ahead = 0; u32 at = ticks(); bool walks = interCan && samValid() && samState() == "InterrogateWalkState";
-    if (inter && !wasInter && interCan) {
-        if (lone && walks) { lone = 0; interFar = true; interAsk = 1; }
-        else if (ahead && at - ahead <= 400) { ahead = 0; interFar = true; }
-        else if (walks) {
-            int x = keyHeld(in, 'D') - keyHeld(in, 'A'), y = keyHeld(in, 'W') - keyHeld(in, 'S');
-            if (!x && !y) { if (abs(in.lx) > abs(in.ly)) x = (in.lx > 12000) - (in.lx < -12000); else y = (in.ly > 12000) - (in.ly < -12000); }
-            int way = x > 0 ? 3 : x < 0 ? 7 : y > 0 ? 1 : y < 0 ? 5 : 9;
-            interFar = false; lone = ahead = 0;
-            if (way == 9) lone = at ? at : 1; else { interAsk = way; if (way == 1) ahead = at ? at : 1; }
-        }
-    }
-    if (lone && (!walks || at - lone > 300)) { lone = 0; if (walks) interAsk = 9; }
-    wasInter = inter;
+    static ThrowPress mine; int x = keyHeld(in, 'D') - keyHeld(in, 'A'), y = keyHeld(in, 'W') - keyHeld(in, 'S'); if (!x && !y) stickWay(in.lx, in.ly, x, y);
+    throwPress(mine, keyHeld(in, cfg.throwKey.key) || ((in.buttons & 0x30F) == 0 && padHeld(in, INTER_PAD)), interCan && samValid() && samState() == "InterrogateWalkState", x, y, interAsk, interFar);
+    second(in);
     if (throwCodeOk()) {
-        int b = forceAt || padHeld(in, cfg.throwPad) ? 0x8B : 0x33;
+        int b = forceAt || padHeld(in, cfg.throwPad) || (g_split && cfg.throwPad.mask && (in.buttons2 & cfg.throwPad.mask) == cfg.throwPad.mask) ? 0x8B : 0x33;
         if (rd8(THROW_ADDR) != b) patch8(THROW_ADDR, b);
     }
     if (nameBase) {
@@ -274,7 +332,7 @@ static std::string step(const Input &raw) {
         bool ask = keyHeld(in, cfg.interrogate.key), askPad = padHeld(in, cfg.interrogatePad);
         bool pressed = (ask && !wasMode) || (askPad && !wasPadOn); wasMode = ask; wasPadOn = askPad;
         std::string st = samValid() ? samState() : "";
-        if (pressed && !grabOn && !forceAt && cfg.melee.key && !st.empty() && !interrogating() && !dragging && !onShoulder() && !carryBusy && !carryAsk && st.find("HumanShield") == std::string::npos) {
+        if (pressed && !grabOn && !forceAt && cfg.melee.key && !st.empty() && !interrogating() && !dragging && !onShoulder() && !lifting(false) && st.find("HumanShield") == std::string::npos) {
             guards = objects(GUARD_VT);                        // guards may have arrived since
             int n = flagNear(cfg.reach); if (n) { grabMan = nearestGuard(cfg.reach); grabAt = ticks(); grabUp = 0; grabOn = true; }
             logLine(("interrogate key, " + std::to_string(n) + " guards in reach, Sam is in: " + st).c_str());
@@ -296,5 +354,5 @@ static std::string step(const Input &raw) {
         else if (relPad && !wasRelPad) release("controller", in.buttons);
         wasRelKey = relKey; wasRelPad = relPad;
     }
-    return cfg.hud ? screenText() : "";
+    return screenText();
 }

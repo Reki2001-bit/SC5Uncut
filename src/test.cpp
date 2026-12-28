@@ -48,7 +48,7 @@ int main() {
     const u32 S = 0x4000000, G1 = 0x5000000, G2 = 0x6000000;
     put(S, SAM_VT); flt(S+0x94, 1); flt(S+0x98, 0); flt(S+0x9C, 0); put(S+0x728, SM); put(S+0xA28, 0); put(S+0x680, 0);
     put(SM+0x40, S); put(SM+0x30, 0x3050000); put(SM+0x2C, 0); 
-    for (u32 g : {G1, G2}) { put(g, GUARD_VT); flt(g+0x94, g == G1 ? 100 : 200); flt(g+0x98, 0); flt(g+0x9C, 0); put(g+0xA54, 0x02000000); }
+    for (u32 g : {G1, G2}) { put(g, GUARD_VT); flt(g+0x94, g == G1 ? 100 : 200); flt(g+0x98, 0); flt(g+0x9C, 0); put(g+0xA54, 0x02000000); put(g+0x680, 0x1000); }
     // m_bGodMode: the only BoolProperty at offset 0x680, so bit 0
     const u32 P = 0x7000000;
     put(P+0x20, 3); put(P+0x24, 0x3400000); put(P+0x18, 0x3500000); put(P+0x3E, 0x680, 2); put(P+0x2C, 0);
@@ -76,7 +76,10 @@ int main() {
     }
     // interrogate mode
     for (u32 g : {G1, G2}) put(g+0x55C, 100);
-    assert(run() == "[V] INTERROGATE"); flt(G1+0x94, 201); flt(G2+0x94, 290); assert(run() == ""); 
+    assert(run() == "[V] INTERROGATE");
+    for (u32 g : {G1, G2}) put(g+0x680, 0); assert(run() == ""); { long n = sent.size(); in.key['V'] = true; run(); in.key['V'] = false; run(300); assert(!grabOn && (long)sent.size() == n); } for (u32 g : {G1, G2}) put(g+0x680, 0x1000);      // not in the level
+    for (u32 g : {G1, G2}) flt(g+0x9C, 130); assert(run() == ""); for (u32 g : {G1, G2}) flt(g+0x9C, -130); assert(run() == ""); for (u32 g : {G1, G2}) flt(g+0x9C, 60); assert(run() == "[V] INTERROGATE"); for (u32 g : {G1, G2}) flt(g+0x9C, 0);      // another floor
+    flt(G1+0x94, 201); flt(G2+0x94, 290); assert(run() == ""); 
     in.key['V'] = true; run(); assert(grabOn && rd32(G1+0xA54) == 0x02000020 && rd32(G2+0xA54) == 0x02000020 && sent.empty());   // both allowed: the game picks
     in.key['V'] = false; run(60); assert(sent.size() == 1 && sent[0].first == 'C' && sent[0].second); run(80); assert(sent.size() == 2 && !sent[1].second);
     run(500); assert(grabOn); run(500); assert(!grabOn && rd32(G1+0xA54) == 0x02000000 && rd32(G2+0xA54) == 0x02000000 && calls.empty());      // nothing came of it: all taken back
@@ -121,22 +124,22 @@ int main() {
     printf("%s\n", helpText().c_str());
     put(SM+0x30, 0x3050000);
     // hotkeys
-    assert(tap(0x75) == "GOD MODE ON" && (rd32(S+0x680) & 1));
+    assert(tap(0x75).find("GOD MODE") == std::string::npos && (rd32(S+0x680) & 1) && helpText().find("GOD MODE: ON") != std::string::npos);
     put(S+0x680, 0); put(S+0xA28, 0); put(S, 0);    // checkpoint: old Sam gone
     run(6000); put(S, SAM_VT); run(6000);
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
-    assert(tap(0x74) == "MOD RELOADED");
-    assert(tap(0x70).find("CONVICTION UNCUT V1.5.1") != std::string::npos);
+    assert(tap(0x74).find("RELOADED") == std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.6.0") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.5.1") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.5.1") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.5.1") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.5.1") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.6.0") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.6.0") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.6.0") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.6.0") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
-    loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n[HUD]\r\nHeight=80\r\n");
-    assert(cfg.throwKey.key == 'X' && cfg.releasePad.mask == 0x8000 && cfg.height == 80);
+    loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
+    assert(cfg.throwKey.key == 'X' && cfg.releasePad.mask == 0x8000);
     loadConfig("[HUD]\nButtonStyle=bw\n"); assert(cfg.monoButtons);
     loadConfig(""); assert(!cfg.monoButtons);
     // settings file: every setting is listed, old files keep their values and gain the new lines
@@ -144,10 +147,12 @@ int main() {
     std::string full = completeIni("", missing);
     assert(missing && full == DEFAULT_INI);
     completeIni(full, missing); assert(!missing);
-    full = completeIni("[Keys]\nInterrogate=G ; mine\nOldSetting=1\n[HUD]\nHeight=70\n", missing);
-    assert(missing && full.find("\nInterrogate=G\r\n") != std::string::npos && full.find("\nHeight=70\r\n") != std::string::npos);
-    assert(full.find("\nButtonStyle=COLOR\r\n") != std::string::npos && full.find("OldSetting") == std::string::npos);
-    loadConfig(full); assert(cfg.interrogate.key == 'G' && cfg.height == 70 && cfg.helpPad.mask == 0x20 && !cfg.monoButtons);
+    full = completeIni("[Keys]\nInterrogate=G ; mine\nOldSetting=1\n[Features]\nInvisible=1\n[Bodies]\nDragLiving=1\n", missing);
+    assert(missing && full.find("\nInterrogateKey=G               // Grab") != std::string::npos && full.find("\nStartWithInvisible=1 ") != std::string::npos && full.find("\nDragLivingGuards=1 ") > full.find("[Experimental]") && full.find("\nInterrogate=") == std::string::npos);
+    { bool again = true; assert(completeIni(full, again) == full && !again); std::map<std::string, std::string> d; parseIni(DEFAULT_INI, d); for (auto &n : OLD_NAMES) assert(d.count(n[1]) && !d.count(n[0])); }
+    loadConfig("DragLivingGuards=0\nDragLiving=1\n"); assert(!cfg.dragLiving);                             // the new name wins
+    assert(full.find("\nButtonIconStyle=COLOR ") != std::string::npos && full.find("OldSetting") == std::string::npos);
+    loadConfig(full); assert(cfg.interrogate.key == 'G' && cfg.invisibleOn && cfg.dragLiving && cfg.helpPad.mask == 0x20 && !cfg.monoButtons);
    
     // an old settings file: kill mode is gone, RB+LEFT drags bodies
     full = completeIni("[Keys]\nInterrogatePad=RB+RIGHT\nKillPad=RB+LEFT\n", missing); loadConfig(full);
@@ -160,7 +165,7 @@ int main() {
     const u32 RAG = 0x8000000, INST = 0x8100000, LIST = 0x8200000, PART = 0x8300000;
     put(S, SAM_VT); flt(S+0x94, 1000); flt(S+0x98, 1000); flt(S+0x9C, 100); put(S+0xA4, 0); put(SM+0x30, 0x3050000);
     put(G1+0x29C, RAG); put(RAG+0x150, INST); put(RAG+0x2C, 3); put(INST, INSTANCE_VT); put(INST+8, LIST); put(INST+12, 17);
-    put(G1+0x55C, 0); put(G1+0x680, 0); put(G1+0x50, 0x0A000000); flt(G1+0x3C, 0); flt(G1+0x2BC, 0.6f);
+    put(G1+0x55C, 0); put(G1+0x680, 0x1000); put(G1+0x50, 0x0A000000); flt(G1+0x3C, 0); flt(G1+0x2BC, 0.6f);
     for (u32 i = 0; i < 17; i++) {
         u32 b = PART + i * 0x200; put(LIST + i*4, b); put(b, RIGID_VT); put(b+8, 1); put(b+0xA8, 0x00030004); put(b+0xAC, 0x4001);
         flt(b+0x100, 10 + 0.1f * i); flt(b+0x104, 10.6f); flt(b+0x108, 0.1f); flt(b+0x10C, 240);
@@ -181,6 +186,51 @@ int main() {
     body(true); assert(!dragging && asked.empty());
     flt(S+0x94, 1000); flt(drag.part, 0);
     for (u32 i = 0; i < 17; i++) { flt(PART + i*0x200 + 0x100, 10 + 0.1f * i); flt(PART + i*0x200 + 0x104, 10.6f); flt(PART + i*0x200 + 0x108, 0.1f); }
+    {   // split screen: player 2 drags with his controller, beside player 1
+        const u32 T = 0x9000000, TM = 0x9100000; put(T, SAM_VT); put(T+0x728, TM); put(TM+0x40, T); put(TM+0x30, 0x3050000); flt(T+0x94, 1000); flt(T+0x98, 1100); flt(T+0x9C, 100); put(T+0xA4, 0);
+        const u32 RAG2 = 0x9200000, INST2 = 0x9300000, LIST2 = 0x9400000, PART2 = 0x9500000;      // a second body, further away
+        std::vector<u32> both = {G1, G2}; auto step2 = [&](bool one, bool two) { NOW += 4; bodyStep(S, both, one); bodyStep2(T, two); };
+        step2(false, false); assert(bodyNear && bodyNear2 && !dragging2);
+        step2(false, true); step2(false, false); assert(dragging2 && drag2.owner == G1 && !dragging && !bodyNear);                  // his: player 1 is not offered it
+        step2(true, false); assert(!dragging && dragging2);
+        for (int i = 0; i < 1500; i++) { flt(T+0x94, 1000 + i * 1.6f); step2(false, false); assert(dragging2); V3 p = rdv(drag2.part + 0x100), v = rdv(drag2.part + 0x180); wrv(drag2.part + 0x100, {p.x + v.x * 0.004f, p.y + v.y * 0.004f, p.z + v.z * 0.004f}); }
+        assert(len(sub(rdv(drag2.part + 0x100), handAt(T, drag2.side))) < 0.15f);
+        flt(T+0x94, 1000); u32 moved = drag2.part; step2(false, true); assert(!dragging2 && !drag2.part);
+        for (u32 i = 0; i < 17; i++) { flt(PART + i*0x200 + 0x100, 10 + 0.1f * i); flt(PART + i*0x200 + 0x104, 10.6f); flt(PART + i*0x200 + 0x108, 0.1f); } (void)moved;
+        step2(true, false); step2(false, false); assert(dragging && !dragging2 && !bodyNear2); step2(false, true); assert(!dragging2);      // and the other way round
+        u32 old1 = rd32(G2+0x29C), hp = rd32(G2+0x55C); put(G2+0x29C, RAG2); put(RAG2+0x150, INST2); put(RAG2+0x2C, 3); put(INST2, INSTANCE_VT); put(INST2+8, LIST2); put(INST2+12, 17); put(G2+0x55C, 0);
+        for (u32 i = 0; i < 17; i++) { u32 b = PART2 + i * 0x200; put(LIST2 + i*4, b); put(b, RIGID_VT); put(b+8, 1); put(b+0xA8, 0x00030004); flt(b+0x100, 10 + 0.1f * i); flt(b+0x104, 11.6f); flt(b+0x108, 0.1f); flt(b+0x10C, 240); }
+        step2(false, true); assert(dragging && dragging2 && drag.owner == G1 && drag2.owner == G2);                 // one each
+        put(TM+0x30, 0x3350000); step2(false, false); assert(!dragging2 && dragging); put(TM+0x30, 0x3050000);      // busy hands
+        cfg.dragLiving = true; put(G2+0x55C, 100); put(G2+0x680, 0x801000); step2(false, true); assert(dragging2 && heldRag2 == RAG2 && heldRag == 0);
+        refusedMode2 = 2; refused2 = refused2 + 1; step2(false, false); assert(dragging2); asked.clear(); step2(false, true); assert(!dragging2 && !heldRag2 && dragging && asked.size() == 1 && asked[0].mode == 2); asked.clear();
+        cfg.dragLiving = false; step2(false, true); assert(!dragging2);
+        // his button and his prompt
+        g_split = true; bodyNear2 = true; bool fg = in.foreground; unsigned held = in.buttons; in.foreground = true; in.buttons = 0; usingPad = false; long n1 = dragPresses, n2 = dragPresses2; in.buttons2 = 0x204; run(); run(); in.buttons2 = 0; run(); if (dragPresses2 != n2 + 1 || dragPresses != n1 || usingPad) fprintf(stderr, "player 2: %ld presses, player 1: %ld, pad %d, buttons %X\n", dragPresses2 - n2, dragPresses - n1, usingPad, in.buttons); assert(dragPresses2 == n2 + 1 && dragPresses == n1 && !usingPad);
+        g_secondSam = T; { u32 h1 = rd32(G1+0x55C), h2 = rd32(G2+0x55C); put(G1+0x55C, 0); put(G2+0x55C, 0);
+        assert(secondText() == "{RB}+{LEFT} DRAG BODY"); put(G1+0x55C, h1); put(G2+0x55C, h2); } dragging2 = true; assert(secondText() == "{RB}+{LEFT} LET GO"); dragging2 = false; bodyNear2 = false;
+        {   // his grab, release and throws
+            u32 h1 = rd32(G1+0x55C), h2 = rd32(G2+0x55C), a1 = rd32(G1+0xA54); float x1 = rdf(G1+0x94), y1 = rdf(G1+0x98), z1 = rdf(G1+0x9C); int k0 = sent.size(), c0 = calls.size(); std::vector<u32> gs = guards; guards = {G1};
+            put(G1+0x55C, 0); assert(secondText() == ""); put(G1+0x55C, 100); put(G2+0x55C, 0); flt(G1+0x94, 1050); flt(G1+0x98, 1100); flt(G1+0x9C, 100); assert(secondText() == "{RB}+{RIGHT} INTERROGATE");
+            in.buttons2 = 0x208; run(); assert(grabOn2 && !grabOn && !press2 && (rd32(G1+0xA54) & 0x20) && grabMan2 == G1); in.buttons2 = 0; run(60); assert(press2); run(100); assert(!press2 && (int)sent.size() == k0);
+            run(1000); run(); assert(!grabOn2 && rd32(G1+0xA54) == a1);                                                         // nobody grabbed: taken back
+            in.buttons2 = 0x208; run(); in.buttons2 = 0; run(60); put(TM+0x30, 0x3150000); run(100); assert(flagged2 == G1 && !flagged && secondText() == "{A} RELEASE");
+            interCan = true; assert(secondText() == "{A} RELEASE\n{X}{X} FAR THROW\n{X} THROW"); interAsk = interAsk2 = 0;
+            in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(310); assert(interAsk2 == 9 && !interFar2 && !interAsk); interAsk2 = 0;
+            in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(150); in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(); assert(interAsk2 == 1 && interFar2 && !interFar && !interAsk); interAsk2 = 0; interFar2 = false; run(1000);
+            in.lx2 = 30000; in.buttons2 = 0x4000; run(); assert(interAsk2 == 3); in.lx2 = 0; in.buttons2 = 0; interAsk2 = 0; run(500); interCan = false;
+            in.buttons2 = 0x1000; run(); in.buttons2 = 0; assert((int)calls.size() == c0 + 1 && rd32(TM+0x2C) == 0 && rd32(SM+0x30) == 0x3050000);
+            put(TM+0x30, 0x3050000); run(); run(); assert(!grabOn2 && !flagged2 && rd32(G1+0xA54) == a1);
+            in.buttons = 0x208; in.buttons2 = 0x208; put(S+0x728, SM); run(); in.buttons = in.buttons2 = 0; if (grabOn) assert(i_flags.size() == i_flags2.size() || i_flags2.size()); run(2000); run(1000); run(); assert(!grabOn && !grabOn2 && rd32(G1+0xA54) == a1);    // both at once
+            put(TM+0x30, 0x3350000); assert(secondText() == "{LB}+{B} FORCE THROW"); in.buttons2 = 0x100; run(); assert(rd8(THROW_ADDR) == 0x8B); in.buttons2 = 0; run(); assert(rd8(THROW_ADDR) == 0x33); put(TM+0x30, 0x3050000);
+            put(G1+0x55C, h1); put(G2+0x55C, h2); put(G1+0xA54, a1); flt(G1+0x94, x1); flt(G1+0x98, y1); flt(G1+0x9C, z1); guards = gs; sent.clear(); usingPad = false; in.lx = 0;
+        }
+        bodyNear2 = true;
+        in.foreground = false; in.buttons2 = 0x204; run(); in.buttons2 = 0; run(); in.foreground = true; assert(dragPresses2 == n2 + 1);
+        cfg.dragCrouched = true; assert(secondText() == ""); in.buttons2 = 0x204; run(); in.buttons2 = 0; run(); assert(dragPresses2 == n2 + 1); cfg.dragCrouched = false; g_split = false; g_secondSam = 0; assert(secondText() == ""); in.foreground = fg; in.buttons = held;
+        assert(secondPad("[SPLITSCREEN]\nGamepadPlayer1=1\nGamepadPlayer2=2") == 1 && secondPad("[SPLITSCREEN]\nEnable=1\n") == 0 && secondPad("[SPLITSCREEN]\nGamepadPlayer2=0\n") == -1);
+        put(G2+0x29C, old1); put(G2+0x55C, hp); put(G2+0x680, 0x1000); letGo2("test"); body(true); assert(!dragging); drag.limp.clear(); put(RAG+0x2C, 3); M[G1+0x53] = 0; body();
+    }
     // too far away
     body(true); assert(dragging); flt(S+0x94, 2000); body(); assert(!dragging && !bodyNear); flt(S+0x94, 1000);
     // asleep: cannot be grabbed
@@ -190,7 +240,7 @@ int main() {
     assert(!dragging && heldRag == 0 && asked.empty() && rd16(PART+0xAC) == 0x4001);
     cfg.dragLiving = true; body(true); assert(dragging); cfg.dragLiving = false; body(); assert(!dragging && heldRag == 0); asked.clear(); cfg.dragLiving = true;
     body(true); assert(dragging && heldRag == RAG && asked.empty());
-    refusedMode = 2; refused = refused + 1; M[G1+0x53] = 1; put(G1+0x680, 0x800000); flt(G1+0x3C, 0.3f);
+    refusedMode = 2; refused = refused + 1; M[G1+0x53] = 1; put(G1+0x680, 0x801000); flt(G1+0x3C, 0.3f);
     body(); assert(dragging && rd8(G1+0x53) == 10 && rdf(G1+0x3C) == 0.6f);
     for (int i = 0; i < 500; i++) body(); assert(dragging);
     body(true); assert(!dragging && heldRag == 0 && asked.size() == 1 && asked[0].mode == 2 && asked[0].physics == 1);
@@ -198,7 +248,7 @@ int main() {
     asked.clear(); body(true); assert(dragging && asked.size() == 1 && asked[0].mode == 3 && asked[0].physics == 10);
     body(true); assert(asked.size() == 2 && asked[1].mode == 2);
     // back on his feet: not a body
-    put(G1+0x680, 0); M[G1+0x53] = 1; flt(G1+0x3C, 0); NOW += 5000; body(true); assert(!dragging && !bodyNear);
+    put(G1+0x680, 0x1000); M[G1+0x53] = 1; flt(G1+0x3C, 0); NOW += 5000; body(true); assert(!dragging && !bodyNear);
     // without the switch only the dead can be dragged
     M[G1+0x53] = 10; READY = false; body(true); assert(!dragging); put(G1+0x55C, 0); body(true); assert(dragging); READY = true;
     // climbing, if switched off, and taking a human shield
@@ -215,12 +265,14 @@ int main() {
     assert(cfg.scale == 4 && cfg.softness == 0.4f && cfg.throwKey.key == 'Y' && !cfg.dragLiving && merged.find("BodyLimit") == std::string::npos && merged.find("Base=") == std::string::npos);
     loadConfig(withShadowIni("Scale=2\nSoftness=1\n", "Scale=4\nSoftness=0.4\n")); assert(cfg.scale == 2 && cfg.softness == 1);
     loadConfig("Scale=7\nSoftness=9\n"); assert(cfg.scale == 1 && cfg.softness == 1);
-    std::string changed = withSetting(DEFAULT_INI, "Softness", "0.4"), expect = DEFAULT_INI;
-    expect.replace(expect.find("\nSoftness=1\r\n"), 13, "\nSoftness=0.4\r\n"); assert(changed == expect);
+    std::string changed = withSetting(DEFAULT_INI, "ShadowSoftness", "0.4"), expect = DEFAULT_INI;
+    expect.replace(expect.find("\nShadowSoftness=1  "), 19, "\nShadowSoftness=0.4");
+    assert(withValue("A=1 // x=2; y\r\n", "LONGER") == "A=LONGER // x=2; y\r\n" && withValue("A=1\r\n", "2") == "A=2\r\n" && withValue("A=LONGER // x\n", "1") == "A=1      // x\n");
+    { std::map<std::string, std::string> m; parseIni("[K] // a=b\nX=1 // y=2\n// Z=3\nW=4 ; q\n", m); assert(m.size() == 2 && m["X"] == "1" && m["W"] == "4"); assert(oldLayout("; ===") && !oldLayout(DEFAULT_INI)); } assert(changed == expect);
     // the shadow keys
     loadConfig(""); INI = ""; SAVED.clear();
-    assert(tap(0x7A) == "SHADOW SOFTNESS 0.7" && SAVED == "Softness=0.7"); tap(0x7A); tap(0x7A); tap(0x7A); assert(SAVED == "Softness=0.1"); tap(0x7A); assert(cfg.softness == 1);
-    assert(tap(0x79) == "ORIGINAL SHADOW BLUR" && shadowOriginal); tap(0x79); assert(!shadowOriginal);
+    tap(0x7A); assert(SAVED == "ShadowSoftness=0.7"); tap(0x7A); tap(0x7A); tap(0x7A); assert(SAVED == "ShadowSoftness=0.1"); tap(0x7A); assert(cfg.softness == 1);
+    tap(0x79); assert(shadowOriginal); tap(0x79); assert(!shadowOriginal);
     // the shader patch, on a made-up shader: noise = tex(s14); r2 = r1 * c4 + c5
     { char t[28 + 40 + 24] = {}; auto w = [&](int at, uint32_t v) { memcpy(t + at, &v, 4); };
       w(12, 2); w(16, 28); w(28, 68); w(32, 3 | 13u << 16); w(48, 80); w(52, 3 | 14u << 16); strcpy(t + 68, "sLightDepth"); strcpy(t + 80, "sNoise");
@@ -231,37 +283,41 @@ int main() {
     // the drag key with body carrying: tap = drag, hold = carry
     loadConfig(""); INI = ""; helpOpen = introOn = introPending = false; memset(&in, 0, sizeof in); in.foreground = in.drawing = true; run(5000);
     static bool HAS = true, CAN = true, STILL = true, LOW = false; carryHas = [] { return HAS; }; carryCan = [] { return CAN && !shoulder; }; carryStill = [] { return STILL; }; samCrouched = [] { return LOW; };
-    for (int pad = 0; pad < 2; pad++) {
-        dragging = shoulder = false; bodyNear = true; long p0 = dragPresses;
-        auto grab = [&](bool on) { if (pad) in.buttons = on ? 0x204 : 0; else in.key['G'] = on; };
-        auto fling = [&](bool on) { if (pad) in.buttons = on ? 0x2000 : 0; else in.key['C'] = on; };
-        auto hold = [&](int ms) { grab(true); run(0); for (int i = 0; i < ms / 10; i++) run(10); };
-        auto drags = [&] { long n = dragPresses - p0; p0 = dragPresses; return n; };
+    for (int pad = 0; pad < 3; pad++) {                                    // 2 = player 2 with his controller
+        const bool two = pad == 2; volatile bool &DR = two ? dragging2 : dragging, &NE = two ? bodyNear2 : bodyNear, &TH = carryThrowHeld_[two]; volatile long &PR = two ? dragPresses2 : dragPresses;
+        const bool split0 = g_split; const u32 second0 = g_secondSam; c_two = two; if (two) { usingPad = false; guards.clear(); g_split = true; g_secondSam = 0x9000000; } carryCan2 = [] { return CAN && !shoulder; }; secondCrouched = [] { return LOW; };
+        auto go = [&](int ms = 10) { std::string one = run(ms); return two ? secondText() : one; };
+        DR = shoulder = false; NE = true; long p0 = PR;
+        auto grab = [&](bool on) { if (pad) (two ? in.buttons2 : in.buttons) = on ? 0x204 : 0; else in.key['G'] = on; };
+        auto fling = [&](bool on) { if (pad) (two ? in.buttons2 : in.buttons) = on ? 0x2000 : 0; else in.key['C'] = on; };
+        auto hold = [&](int ms) { grab(true); go(0); for (int i = 0; i < ms / 10; i++) go(10); };
+        auto drags = [&] { long n = PR - p0; p0 = PR; return n; };
         std::string g = pad ? "{RB}+{LEFT} " : "[G] ", c = pad ? "{B} " : "[C] ";
-        hold(100); assert(!drags()); grab(false); std::string t = run(); assert(drags() == 1 && !carryAsk);      // drags when let go
+        hold(100); assert(!drags()); grab(false); std::string t = go(); assert(drags() == 1 && !carryAsk);      // drags when let go
         assert(t == g + "DRAG BODY\n" + "HOLD " + g + "CARRY BODY");
-        hold(490); assert(!carryAsk); grab(false); run(); assert(drags() == 1 && !carryAsk);                     // just under
-        hold(510); assert(carryAsk && !drags()); hold(1000); carryAsk = false; run(); assert(!carryAsk); grab(false); run(); assert(!drags() && !carryAsk);   // once, and nothing on release
-        dragging = true; t = run(); assert(t == g + "LET GO\n" + "HOLD " + g + "CARRY BODY");
-        hold(100); grab(false); run(); assert(drags() == 1);                                                     // let go
+        hold(490); assert(!carryAsk); grab(false); go(); assert(drags() == 1 && !carryAsk);                     // just under
+        hold(510); assert(carryAsk && !carryAsk_[!two] && !drags()); hold(1000); carryAsk = false; go(); assert(!carryAsk); grab(false); go(); assert(!drags() && !carryAsk);   // once, and nothing on release
+        DR = true; t = go(); assert(t == g + "LET GO\n" + "HOLD " + g + "CARRY BODY");
+        hold(100); grab(false); go(); assert(drags() == 1);                                                     // let go
         hold(600); assert(carryAsk && !drags()); shoulder = true; sh_pick = true; carryAsk = false; hold(2000);   // lifted from the drag, key still down
-        sh_pick = false; hold(1000); assert(!drags() && !sh_putAsk); grab(false); run(); assert(!drags() && !sh_putAsk);
-        t = run(); assert(t == g + "PUT DOWN BODY\n" + c + "THROW BODY"); STILL = false; t = run(); assert(t == g + "LET GO\n" + c + "THROW BODY");
-        hold(50); assert(drags() == 1 && !sh_putAsk); grab(false); run(); assert(!drags());                       // walking: at once, no move
-        STILL = true; hold(50); assert(sh_putAsk && !drags()); sh_putAsk = false; sh_put = true; assert(run() == ""); hold(900); grab(false); run(); assert(!drags() && !carryAsk && !sh_putAsk); sh_put = false;
-        fling(true); run(); assert(sh_heaveAsk && carryThrowHeld); sh_heaveAsk = false; run(500); assert(!sh_heaveAsk && carryThrowHeld); fling(false); run(); assert(!carryThrowHeld);
-        shoulder = dragging = false; fling(true); run(); assert(!sh_heaveAsk); fling(false); run();              // no body, no throw
-        CAN = false; assert(run() == g + "DRAG BODY"); hold(900); assert(!carryAsk && !drags()); grab(false); run(); assert(drags() == 1); CAN = true;
-        HAS = CAN = false; hold(0); assert(drags() == 1); hold(900); grab(false); run(); assert(!drags() && !carryAsk); assert(run() == g + "DRAG BODY"); HAS = CAN = true;   // no animations: as in v1.3.0
-        cfg.dragCrouched = true; assert(run() == "HOLD " + g + "CARRY BODY"); hold(100); grab(false); run(); assert(!drags()); CAN = false; assert(run() == "");
-        LOW = true; assert(run() == g + "DRAG BODY"); hold(100); grab(false); run(); assert(drags() == 1); dragging = true; LOW = false; hold(100); grab(false); run(); assert(drags() == 1); dragging = false; cfg.dragCrouched = false; CAN = true;
+        sh_pick = false; hold(1000); assert(!drags() && !sh_putAsk); grab(false); go(); assert(!drags() && !sh_putAsk);
+        t = go(); assert(t == g + "PUT DOWN BODY\n" + c + "THROW BODY"); STILL = false; t = go(); assert(t == g + "LET GO\n" + c + "THROW BODY");
+        hold(50); assert(drags() == 1 && !sh_putAsk); grab(false); go(); assert(!drags());                       // walking: at once, no move
+        STILL = true; hold(50); assert(sh_putAsk && !drags()); sh_putAsk = false; sh_put = true; assert(go() == ""); hold(900); grab(false); go(); assert(!drags() && !carryAsk && !sh_putAsk); sh_put = false;
+        fling(true); go(); assert(sh_heaveAsk && TH); sh_heaveAsk = false; go(500); assert(!sh_heaveAsk && TH); fling(false); go(); assert(!TH);
+        shoulder = DR = false; fling(true); go(); assert(!sh_heaveAsk); fling(false); go();              // no body, no throw
+        CAN = false; assert(go() == g + "DRAG BODY"); hold(900); assert(!carryAsk && !drags()); grab(false); go(); assert(drags() == 1); CAN = true;
+        HAS = CAN = false; hold(0); assert(drags() == 1); hold(900); grab(false); go(); assert(!drags() && !carryAsk); assert(go() == g + "DRAG BODY"); HAS = CAN = true;   // no animations: as in v1.3.0
+        cfg.dragCrouched = true; assert(go() == "HOLD " + g + "CARRY BODY"); hold(100); grab(false); go(); assert(!drags()); CAN = false; assert(go() == "");
+        LOW = true; assert(go() == g + "DRAG BODY"); hold(100); grab(false); go(); assert(drags() == 1); DR = true; LOW = false; hold(100); grab(false); go(); assert(drags() == 1); DR = false; cfg.dragCrouched = false; CAN = true;
+        if (two) { NE = DR = false; g_split = split0; g_secondSam = second0; carryCan2 = secondCrouched = NULL; } c_two = false;
     }
     in.key['W'] = true; run(); in.key['W'] = false;
     { std::string h = helpText(); assert(h.find("HOLD [G] / {RB}+{LEFT}  CARRY BODY") != std::string::npos && h.find("THROW CARRIED BODY") != std::string::npos); HAS = false; assert(helpText().find("CARRY") == std::string::npos); }
     loadConfig("BreakDoors=0\n"); assert(!cfg.breakDoors); loadConfig(""); assert(cfg.breakDoors); loadConfig("FarThrow=99\nFarThrowUp=x\nFarThrowLimp=0\n"); assert(cfg.farThrow == 25 && cfg.farUp >= 0 && cfg.farLimp == .5f); loadConfig(""); assert(cfg.farThrow == 8 && cfg.farUp == 4.5f && cfg.farLimp == 3);
     loadConfig("CarryHold=9\nBodyCarry=0\nDragCrouched=1\nCarryThrow=V\nCarryThrowPad=Y\n"); assert(cfg.carryHold == 2 && !cfg.bodyCarry && cfg.dragCrouched && cfg.carryThrow.key == 'V' && cfg.carryThrowPad.mask == 0x8000);
     loadConfig(""); assert(cfg.carryHold == .5f && cfg.bodyCarry && !cfg.dragCrouched && cfg.carryThrow.key == 'C' && cfg.carryThrowPad.mask == 0x2000 && cfg.invisible.key == 0x76 && cfg.h2h.key == 0x77);
-    { bool miss = false; std::string full = completeIni("Drag=H\nDragLiving=1\n", miss); assert(miss && full.find("BodyCarry=1") != std::string::npos && full.find("Drag=H") != std::string::npos && full.find("DragLiving=1") != std::string::npos); }
+    { bool miss = false; std::string full = completeIni("Drag=H\nDragLiving=1\n", miss); assert(miss && full.find("CarryBodies=1") != std::string::npos && full.find("DragBodyKey=H") != std::string::npos && full.find("DragLivingGuards=1") != std::string::npos); }
     carryHas = carryCan = carryStill = samCrouched = NULL; dragging = shoulder = bodyNear = false;
     // F1 pressed and let go during a memory search still opens the help
     loadConfig(""); INI = ""; helpOpen = introOn = introPending = false; memset(&in, 0, sizeof in); in.foreground = in.drawing = true; run();
