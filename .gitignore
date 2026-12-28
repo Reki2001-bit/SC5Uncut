@@ -7,3 +7,4 @@ uncut_sounds/
 *.log
 backup/
 release/
+__pycache__/

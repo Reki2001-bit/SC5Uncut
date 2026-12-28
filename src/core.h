@@ -146,11 +146,12 @@ static bool setInvisible(bool on) {
 // ------------------------------------------------------------------ interrogation
 static u32 sam = 0, sm = 0;
 static std::vector<u32> guards;
-static u32 flagged = 0, original = 0;
+static u32 flagged = 0;                                // the guard being interrogated
+static std::map<u32, u32> i_flags;                    // guards the game may interrogate for the length of one press -> their own value
 
 static void unflag() {
-    if (flagged && rd32(flagged) == GUARD_VT) wr32(flagged + 0xA54, original);
-    flagged = 0;
+    for (auto &f : i_flags) if (rd32(f.first) == GUARD_VT) wr32(f.first + 0xA54, f.second);
+    i_flags.clear(); flagged = 0;
 }
 static bool samValid() {
     return sam && sm && rd32(sam) == SAM_VT && rd32(sam + 0x728) == sm && rd32(sm + 0x40) == sam;
@@ -167,30 +168,22 @@ static bool interrogating() {
     std::string n = samState();
     return n.find("Interrogat") != std::string::npos || n == "BrutalizeEnemyState";
 }
-static u32 nearestGuard(float reach) {
-    float x = rdf(sam + 0x94), y = rdf(sam + 0x98), z = rdf(sam + 0x9C), bestD = reach;
+static float guardFar(u32 g) {
+    float dx = rdf(g + 0x94) - rdf(sam + 0x94), dy = rdf(g + 0x98) - rdf(sam + 0x98), dz = rdf(g + 0x9C) - rdf(sam + 0x9C);
+    return std::sqrt(dx*dx + dy*dy + dz*dz);
+}
+static u32 nearestGuard(float reach) {                 // living ones only
     u32 best = 0;
-    for (u32 o : guards) {
-        if (rd32(o) != GUARD_VT) continue;
-        float dx = rdf(o + 0x94) - x, dy = rdf(o + 0x98) - y, dz = rdf(o + 0x9C) - z;
-        float d = std::sqrt(dx*dx + dy*dy + dz*dz);
-        if (d < bestD) { best = o; bestD = d; }
-    }
+    for (u32 o : guards) if (rd32(o) == GUARD_VT && (int)rd32(o + 0x55C) > 0) { float d = guardFar(o); if (d < reach) { best = o; reach = d; } }
     return best;
 }
-static void updateInterrogate(bool on, float reach) {
-    if (interrogating()) return;              // keep the target flagged until it ends
-    if (on && sam) {
-        u32 g = nearestGuard(reach);
-        if (g != flagged) {
-            unflag();
-            if (g) {
-                original = rd32(g + 0xA54);
-                flagged = g;
-                wr32(g + 0xA54, (original | 0x20) & ~0x10u);
-            }
-        }
-    } else if (flagged) unflag();
+// The game's own grab decides which guard it takes, so everyone in reach is allowed: nobody is killed by mistake.
+static int flagNear(float reach) {
+    unflag();
+    for (u32 o : guards) if (rd32(o) == GUARD_VT && (int)rd32(o + 0x55C) > 0 && guardFar(o) < reach) {
+        u32 own = rd32(o + 0xA54); i_flags[o] = own; wr32(o + 0xA54, (own | 0x20) & ~0x10u);
+    }
+    return (int)i_flags.size();
 }
 static void release(const char *by, unsigned buttons) {
     if (rd8(DEFAULT_STATE_FUNC) != 0x8D || rd8(DEFAULT_STATE_FUNC + 1) != 0x41 || rd8(DEFAULT_STATE_FUNC + 2) != 0x2C) {

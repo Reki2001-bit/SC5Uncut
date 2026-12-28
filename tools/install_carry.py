@@ -14,7 +14,7 @@ What it changes in Conviction:
   data/AnimationsBundle/Pc/OnDemand/Common/Animations.bundle  49 animations added
   src/system/uncut_carry.dat                                  new
 The two originals are kept beside the new files as Animations.bundle.uncut_backup.
---undo puts them back.
+--undo puts them back. The throws of install_throws.py, if you have them, stay in both cases.
 """
 import bisect, hashlib, math, os, struct, sys, zlib
 
@@ -294,6 +294,28 @@ def add_to_bundle(b, new, like):
 
 
 # ---------------------------------------------------------------- Sam's skeleton (a Havok file inside PEC-Main.umd)
+
+def remove_from_bundle(b, numbers):
+    """The bundle without these animations: the exact opposite of add_to_bundle."""
+    head, n = bundle_table(b)
+    table = head + 8
+    first = struct.unpack_from("<I", b, table + 4)[0] + head
+    gap = b[table + n * 0x20:first]
+    keep = [b[table + i * 0x20:table + (i + 1) * 0x20] for i in range(n)]
+    keep = [r for r in keep if struct.unpack_from("<I", r)[0] not in numbers]
+    at = table + len(keep) * 0x20 + len(gap)
+    rows, out = [], []
+    for r in keep:
+        start, size = struct.unpack_from("<II", r, 4)
+        rows.append(r[:4] + struct.pack("<I", at - head) + r[8:])
+        out.append(b[start + head:start + head + size])
+        at += size
+    top = bytearray(b[:table])
+    struct.pack_into("<I", top, head, len(keep))
+    if head:
+        struct.pack_into("<I", top, 0x10, at - head)
+    return bytes(top) + b"".join(rows) + gap + b"".join(out)
+
 
 def compact(b, o):
     v = b[o]
@@ -1241,19 +1263,26 @@ OURS = ({k ^ WALK9 for k in WALKS} | {k ^ MARK for v in STEPS.values() for k in 
 
 # ---------------------------------------------------------------- install and undo
 
+# the interrogation throws, which install_throws.py adds to the same two files
+THROWS = {0x2EFCAE29, 0x6E4244C2, 0x320F68ED, 0x4570BC91, 0x7C3299B7, 0xCF77B914, 0x2EDABA00, 0x6E6450EB, 0xB98C3167, 0x329BB11E}
+
+
 def original(path):
-    """(the bundle as it came with the game, whether the present file already has the carry moves)"""
+    """(the bundle as it came with the game, whether the present file already has the carry moves, the throws in it)"""
     now = read(path)
-    changed = bool(OURS & set(read_bundle(now)))
+    there = read_bundle(now)
+    throws = {k: there[k] for k in sorted(THROWS & set(there))}
+    changed = bool(OURS & set(there))
     if not changed:
-        return now, False
+        return remove_from_bundle(now, THROWS) if throws else now, False, throws
     if not os.path.isfile(path + BACKUP):
         raise Problem("The carry moves are already in this file, but its original is not beside it:\n  %s\n"
                       "Let Steam or Ubisoft Connect check Conviction's files, then try again." % path)
     old = read(path + BACKUP)
-    if OURS & set(read_bundle(old)):
+    inside_old = set(read_bundle(old))
+    if OURS & inside_old:
         raise Problem("The kept original is not an original: " + path + BACKUP)
-    return old, True
+    return remove_from_bundle(old, THROWS) if THROWS & inside_old else old, True, throws
 
 
 def find_conviction(where):
@@ -1273,7 +1302,7 @@ def install(conviction, blacklist):
     print("Conviction: " + os.path.dirname(os.path.dirname(system)))
     print("Blacklist:  " + os.path.abspath(blacklist))
     source = [original(p) for p in paths]
-    bundles = [read_bundle(s) for s, _ in source]
+    bundles = [read_bundle(s) for s, _, _ in source]
     theirs = read_blacklist(read(movebody))
     need = [CARRY_IDLE, CARRY_WALK, BODY_IDLE, BODY_WALK, PUT, PUT_BODY, THROW, THROW_BODY] + [k for p in PICKUPS for k in p]
     if any(k not in theirs for k in need):
@@ -1288,17 +1317,18 @@ def install(conviction, blacklist):
     label = bundles[0][IDLE][12:16]
     new = {k: x[:12] + label + x[16:] for k, x in new.items()}
     result = []
-    for (b, _), before in zip(source, bundles):
-        r = add_to_bundle(b, new, IDLE)
+    for (b, _, throws), before in zip(source, bundles):
+        more = {**new, **throws}
+        r = add_to_bundle(b, more, IDLE)
         after = read_bundle(r)
-        if any(after.pop(k) != x for k, x in new.items()) or after != before:
+        if any(after.pop(k) != x for k, x in more.items()) or after != before:
             raise ValueError("the originals would have changed")
         result.append(r)
     print("Writing:")
     off = os.path.join(system, "uncut_carry.dat")
     if os.path.exists(off):                                       # no carrying until everything is in place
         os.remove(off)
-    for path, (b, had), r in zip(paths, source, result):
+    for path, (b, had, _), r in zip(paths, source, result):
         if not had:
             write(path + BACKUP, b)
         write(path, r)
@@ -1317,12 +1347,12 @@ def undo(conviction):
     data = os.path.join(system, "uncut_carry.dat")
     if os.path.exists(data):
         os.remove(data)
-    for path, (b, had) in zip(paths, source):
+    for path, (b, had, throws) in zip(paths, source):
         if had:
-            write(path, b)
+            write(path, add_to_bundle(b, throws, IDLE) if throws else b)
         if os.path.exists(path + BACKUP):
             os.remove(path + BACKUP)
-    print("Done: the carry moves are gone and Conviction's own files are back." if any(h for _, h in source)
+    print("Done: the carry moves are gone and Conviction's own files are back." if any(h for _, h, _ in source)
           else "Nothing to do: the carry moves are not installed.")
 
 

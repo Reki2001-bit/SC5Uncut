@@ -260,10 +260,11 @@ static void pump() {
 #include "tips.h"
 #include "lights.h"
 #include "carry.h"
+#include "inter.h"
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.4.0 started ---");
+    logLine("--- conviction_uncut v1.5.0 started ---");
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early
@@ -275,6 +276,7 @@ static DWORD WINAPI run(LPVOID) {
     if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
     CreateThread(NULL, 0, tipThread, NULL, 0, NULL);
     CreateThread(NULL, 0, lightThread, NULL, 0, NULL);
+    CreateThread(NULL, 0, interThread, NULL, 0, NULL);
     Input in;
     while (true) {
         readInput(in);

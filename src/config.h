@@ -1,7 +1,7 @@
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
 "; ==========================================================\r\n"
-";  SPLINTER CELL: CONVICTION - UNCUT v1.4.0\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.5.0\r\n"
 ";  Edit a value, save this file, then press F5 in the game.\r\n"
 ";  Delete this file to get the default settings back.\r\n"
 "; ==========================================================\r\n"
@@ -12,12 +12,9 @@ static const char *DEFAULT_INI =
 "; Join controller buttons with + to need them together, for example RB+RIGHT\r\n"
 "; Use NONE to switch a key or button off\r\n"
 "\r\n"
-"; Interrogate mode. On the keyboard one key switches between interrogate and kill mode\r\n"
+"; Interrogate the guard in front of Sam (this presses your melee key once, see Melee below)\r\n"
 "Interrogate=V\r\n"
-"; On the controller the same: InterrogatePad switches between the two\r\n"
-"; (set a combination for KillPad to have one for each)\r\n"
 "InterrogatePad=RB+RIGHT\r\n"
-"KillPad=NONE\r\n"
 "\r\n"
 "; Let go of the guard you are interrogating\r\n"
 "Release=V\r\n"
@@ -63,6 +60,12 @@ static const char *DEFAULT_INI =
 "[Interrogation]\r\n"
 "; How close a guard must be to be interrogated. Higher = further away\r\n"
 "Reach=300\r\n"
+"; Pressing the throw key twice throws him far. Speed ahead and up in meters per second, and how many seconds he stays limp\r\n"
+"FarThrow=8\r\n"
+"FarThrowUp=4.5\r\n"
+"FarThrowLimp=3\r\n"
+"; A guard thrown forward, near or far, breaks a closed wooden or glass door he hits: 1 = on, 0 = off\r\n"
+"BreakDoors=1\r\n"
 "\r\n"
 "[Bodies]\r\n"
 "; Body dragging: 1 = on, 0 = off (restart the game after changing it)\r\n"
@@ -123,19 +126,20 @@ static const char *DEFAULT_INI =
 "Across=50\r\n"
 "; Text size: 0 = automatic, or 1 (smallest) to 20 (largest)\r\n"
 "Size=0\r\n"
-"; Seconds the INTERROGATE MODE / KILL MODE label stays before it fades\r\n"
+"; Seconds the short messages (like GOD MODE ON) stay before they fade\r\n"
 "LabelSeconds=1.5\r\n";
 
 struct Bind { std::string name; int key; };                 // key 0 = none
 struct Combo { std::vector<std::string> names; unsigned mask; };
 struct Config {
     Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, carryThrow;
-    Combo interrogatePad, killPad, helpPad, releasePad, throwPad, dragPad, carryThrowPad;
+    Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad;
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons, nativePrompts = true;
     bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
-    float reach; int height, across, size; u32 labelMs;
+    bool breakDoors;
+    float reach, farThrow, farUp, farLimp; int height, across, size; u32 labelMs;
 };
 static Config cfg;
 
@@ -160,8 +164,6 @@ static void parseIni(const std::string &text, std::map<std::string, std::string>
 static std::string completeIni(const std::string &user, bool &missing) {
     std::map<std::string, std::string> have;
     parseIni(user, have);
-    // until v1.1.0 RB+LEFT was kill mode; it now drags bodies
-    if (!have.count("DRAGPAD") && have.count("KILLPAD") && have["KILLPAD"] == "RB+LEFT") have["KILLPAD"] = "NONE";
     std::string all = DEFAULT_INI, out;
     missing = false;
     for (size_t from = 0; from < all.size(); ) {
@@ -254,7 +256,7 @@ static void loadConfig(const std::string &userText) {
         if (raw[k].empty() || *end) { bad(k); v = strtof(raw[k].c_str(), NULL); }
         return v;
     };
-    cfg.interrogate = key("INTERROGATE"); cfg.interrogatePad = pad("INTERROGATEPAD"); cfg.killPad = pad("KILLPAD"); cfg.helpPad = pad("HELPPAD");
+    cfg.interrogate = key("INTERROGATE"); cfg.interrogatePad = pad("INTERROGATEPAD"); cfg.helpPad = pad("HELPPAD");
     cfg.release = key("RELEASE");         cfg.releasePad = pad("RELEASEPAD");
     cfg.throwKey = key("THROW"); cfg.melee = key("MELEE");          cfg.throwPad = pad("THROWPAD");
     cfg.reload = key("RELOAD");           cfg.help = key("HELP");
@@ -267,6 +269,9 @@ static void loadConfig(const std::string &userText) {
     if (!(cfg.dragDistance >= 2)) cfg.dragDistance = 2;
     if (cfg.dragDistance > 20) cfg.dragDistance = 20;
     cfg.dragLiving = num("DRAGLIVING") != 0; cfg.dragCrouched = num("DRAGCROUCHED") != 0; cfg.bodyCarry = num("BODYCARRY") != 0;
+    auto range = [&](const char *k, float lo, float hi) { float v = num(k); return !(v >= lo) ? lo : v > hi ? hi : v; };
+    cfg.breakDoors = num("BREAKDOORS") != 0;
+    cfg.farThrow = range("FARTHROW", 1, 25); cfg.farUp = range("FARTHROWUP", 0, 15); cfg.farLimp = range("FARTHROWLIMP", 0.5f, 15);
     cfg.carryThrow = key("CARRYTHROW"); cfg.carryThrowPad = pad("CARRYTHROWPAD");
     float hold = num("CARRYHOLD"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;

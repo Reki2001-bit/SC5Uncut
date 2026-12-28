@@ -1,0 +1,106 @@
+// The interrogation throw of the E3 2009 prototype. Retail lost the state but kept its animations. The game's own release (InterrogateDropState) is one
+// synchronised move with a slot for Sam and one for the guard; for the length of one throw both slots point to a throw pair made to the release's length.
+static const u32 DROP_SAM = 0x71943317, DROP_MAN = 0x10FBAA4D;
+static std::string kind(u32 o) {                       // C++ class of an object, "" if it is none
+    u32 vt = peek(o); if (vt < 0xF29000 || vt >= 0x1265000 || vt & 3) return "";
+    u32 col = peek(vt - 4); if (col < 0xF29000 || col >= 0x1265000 || peek(col)) return "";
+    u32 td = peek(col + 12); if (td < 0x1265000 || td >= 0x14A8000) return "";
+    std::string t = rdstr(td + 8); return t.compare(0, 3, ".?A") ? "" : t.substr(4, t.find("@@") == std::string::npos ? std::string::npos : t.find("@@") - 4);
+}
+struct Fling { int way; const char *name; u32 sam, man; };
+// the prototype's own animations; +S is the one of retail's leftovers that fits
+static const Fling FLINGS[] = {{9, "backward (prototype)", 0x2EFCAE29, 0x6E4244C2}, {1, "forward", 0x320F68ED, 0x4570BC91}, {3, "right", 0x7C3299B7, 0xCF77B914}, {5, "back (retail)", 0x2EDABA00, 0x6E6450EB}, {7, "left", 0xB98C3167, 0x329BB11E}};
+// A guard Sam has let go sits on the floor. The game has its own grabs from the floor (Sam / guard, four sides, face up and face down).
+static const u32 FLOOR_GRABS[] = {0xFB32E5C3, 0x86C7227D, 0xD94D7E43, 0x82057BC5, 0x30FDA5C4, 0xDD97218E, 0x86591300, 0x45B5D67F, 0x63241EF4, 0xBED4DFCD, 0x86EFA707, 0x27EE4D4F, 0x6EF07F0F, 0x0F2F5D0B, 0x404E3D7C, 0xE079922B};
+static std::set<u32> i_sat;                              // guards Sam has let go in this level
+static bool i_flag(u32 o, const char *cls, const char *name, u32 &at, u32 &mask) {
+    at = mask = 0; if (!w_ready || !o) return false; auto k = w_props.find(cls); if (k == w_props.end()) return false;
+    for (auto &p : k->second) if (p.type == 'b' && lower(p.name) == lower(name)) { at = o + p.off; mask = p.mask; return true; }
+    return false;
+}
+#include "doors.h"
+// One press of V: write down what the game picks, and tell it that a guard who sits lies on the ground.
+static void i_grab() {
+    u32 man = grabMan, me = sam, at = 0, bit = 0, t0 = GetTickCount(); if (!man || rd32(man) != GUARD_VT) return; float t;
+    bool known = i_flag(man, "EAIPawn", "m_bInStayOnGround", at, bit), was = known && rd32(at) & bit, sat = i_sat.count(man) != 0; float high = rdf(man + 0x278); bool mine = false;
+    note("grab: guard %08X, let go before %d, height %.0f, move %08X, ragdoll %d, physics %d, status %08X, on the ground %s", man, sat, high, playingNow(man, t), rd8(rd32(man + 0x29C) + 0x2C), rd8(man + 0x53), rd32(man + 0x680), !known ? "?" : was ? "yes" : "no");
+    if (sat && high < 70 && known && !was) { wr32(at, rd32(at) | bit); mine = true; note("grab: he sits, the game is told so"); }
+    std::string last; u32 a = 0, b = 0; int down = -1;
+    for (; GetTickCount() - t0 < 6000 && samValid() && sam == me; Sleep(5)) {
+        std::string s = samState(); u32 x = playingNow(me, t), y = playingNow(man, t), sa, sb; int d = s == "PreInterrogateState" && i_flag(rd32(sm + 0x30), "PreInterrogateState", "m_bOnGround", sa, sb) ? (rd32(sa) & sb) != 0 : -1;
+        if (s != last || x != a || y != b || d != down) { note("grab: %.2f s, %s, Sam %08X, guard %08X, on the ground %d", (GetTickCount() - t0) / 1000.f, s.c_str(), x, y, d); last = s; a = x; b = y; down = d; }
+        if (s == "InterrogateWalkState" || s == "InterrogateDropState" || !grabOn) break;
+    }
+    if (mine && rd32(man) == GUARD_VT) wr32(at, rd32(at) & ~bit);
+}
+struct Slot { u32 at, id, ref; bool man; };              // at = where the number stands; the reference (REF_VT, record) follows it
+static std::vector<Slot> i_slots; static std::map<u32, u32> i_recs; static u32 i_vt = 0;
+static bool slotOk(const Slot &s, u32 id, u32 ref) { return rd32(s.at) == id && rd32(s.at + 4) == REF_VT && rd32(s.at + 8) == ref; }
+static void i_look() {
+    u32 t = GetTickCount(); std::vector<Slot> v; u32 vt = 0; int loose = 0;
+    for (u32 id : {DROP_SAM, DROP_MAN}) for (u32 a : scanValue(id)) {
+        if (rd32(a + 4) != REF_VT) continue; u32 r = rd32(a + 8);
+        note("throw: slot %08X at %08X, entry %08X %s, second %08X, record %08X (%08X, used %u, number %08X), times %08X %08X", id, a, a - 0x2C, kind(a - 0x2C).c_str(), rd32(a - 0x14), r, rd32(r), rd32(r + 4), rd32(r + 0x1C), rd32(a + 0x14), rd32(a + 0x18));
+        if (!r || !recordOk(r, rd32(r), id) || (vt && rd32(r) != vt)) { loose++; continue; }
+        vt = rd32(r); v.push_back({a, id, r, id == DROP_MAN});
+    }
+    std::map<u32, u32> recs = recordsOf(vt); int have = 0, low = 0; for (u32 id : FLOOR_GRABS) low += recs.count(id) != 0; note("floor grab: %d of 16 animations loaded", low); bool sam1 = false, man1 = false;
+    for (auto &f : FLINGS) have += (recs.count(f.sam) != 0) + (recs.count(f.man) != 0); for (auto &s : v) (s.man ? man1 : sam1) = true;
+    i_slots = v; i_recs = recs; i_vt = vt; interCan = have == 10 && sam1 && man1;
+    note("throw: %u slots (%d without a loaded animation), %d of 10 throw animations, searched in %lu ms: %s", (u32)v.size(), loose, have, GetTickCount() - t, interCan ? "ready" : "NOT POSSIBLE, only the normal release");
+}
+// The far throw: the moment the game itself lets him go limp (about 1.6 s into its release) he gets a push, and he stays limp for a while.
+struct Fly { u32 man; float fc, fs; };
+static DWORD WINAPI i_fly(LPVOID p) {
+    Fly f = *(Fly *)p; delete (Fly *)p; u32 t0 = GetTickCount(), me = sam, rag = 0; std::vector<u32> parts;      // his ragdoll may only be made when he first goes limp
+    for (; GetTickCount() - t0 < 3000; Sleep(4)) { if (!samValid() || sam != me || rd32(f.man) != GUARD_VT) return 0; rag = rd32(f.man + G_RAGDOLL); if (rag && rd8(rag + R_MODE) == 3 && !(parts = bodyParts(f.man)).empty()) break; }
+    if (!interFar) return 0; interFar = false; if (parts.empty()) { note("far throw: he did not go limp, ragdoll %08X mode %d, %u parts, physics %d", rag, rag ? rd8(rag + R_MODE) : -1, (u32)bodyParts(f.man).size(), rd8(f.man + G_PHYSICS)); return 0; } if (dragging) return 0;
+    long before = refused; heldRag = rag; u32 on = GetTickCount(), n = 0; V3 from = rdv(parts[0] + P_CENTER); float top = from.z; int physics = rd8(f.man + G_PHYSICS); const char *why = "time is up"; bool gone = false;
+    note("far throw: limp after %.2f s, hips %.2f m from the floor of the throw, physics %d, %.1f m/s ahead, %.1f up", (on - t0) / 1000.f, from.z - rdf(sam + 0x9C) / 100 + .9f, physics, cfg.farThrow, cfg.farUp);
+    for (; (n = GetTickCount() - on) < cfg.farLimp * 1000; Sleep(4)) {
+        if (!samValid() || sam != me || rd32(f.man) != GUARD_VT || rd32(f.man + G_RAGDOLL) != rag) { gone = true; why = "he is gone"; break; }
+        if (dragging) { if (drag.owner == f.man && refused != before && !drag.landedMode) drag.landedMode = refusedMode ? (int)refusedMode : 2; note("far throw: Sam took a body after %.1f s", n / 1000.f); return 0; }
+        if (!guardAlive(f.man)) { why = "he died"; break; } if (samState() == "PreInterrogateState") { why = "Sam grabs someone"; break; }
+        std::vector<u32> now = bodyParts(f.man); if (now.empty()) { why = "no longer limp"; break; }
+        if (n < 120) for (u32 b : now) { wrv(b + P_LINEAR, {f.fc * cfg.farThrow, f.fs * cfg.farThrow, cfg.farUp}); wrv(b + P_ANGULAR, {0, 0, 0}); }
+        V3 c = rdv(now[0] + P_CENTER); top = std::max(top, c.z); int walk = rd8(f.man + G_PHYSICS); if (refused != before && (walk == 1 || walk == 2)) wr8(f.man + G_PHYSICS, LIMP_PHYSICS);
+        float left = rdf(f.man + G_REVERT), full = rdf(f.man + G_BLEND); if (left > 0 && full > 0 && full < 5) wrf(f.man + G_REVERT, full);      // the timer for getting up
+    }
+    if (heldRag == rag) heldRag = 0; if (gone) { note("far throw: %s", why); return 0; }
+    V3 c = rdv(parts[0] + P_CENTER), d = sub(c, from); note("far throw: over after %.1f s (%s), %.1f m ahead, %.1f right, %+.1f m high, at most %+.1f; the game wanted him back %ld times", n / 1000.f, why, d.x * f.fc + d.y * f.fs, d.y * f.fc - d.x * f.fs, d.z, top - from.z, refused - before);
+    if (refused != before && guardAlive(f.man)) setRagdoll(f.man, refusedMode ? (int)refusedMode : 2, 1);
+    return 0;
+}
+static void i_throw(int way) {
+    const Fling *f = &FLINGS[0]; for (auto &x : FLINGS) if (x.way == way) f = &x;
+    u32 a = i_recs[f->sam], b = i_recs[f->man]; bool ok = recordOk(a, i_vt, f->sam) && recordOk(b, i_vt, f->man);
+    for (auto &s : i_slots) ok = ok && slotOk(s, s.id, s.ref) && recordOk(s.ref, i_vt, s.id);
+    if (!ok) { note("throw: a place has changed, searching again"); i_look(); if (!interCan) return; a = i_recs[f->sam]; b = i_recs[f->man]; }
+    if (samState() != "InterrogateWalkState") { note("throw: Sam is in %s", samState().c_str()); return; }
+    if (!recordVt) recordVt = i_vt; u32 me = sam; std::vector<Slot> done;
+    for (auto &s : i_slots) { u32 to = s.man ? b : a, id = s.man ? f->man : f->sam; if (!count(to, 1)) continue; wr32(s.at + 8, to); wr32(s.at, id); done.push_back({s.at, id, to, s.man}); }
+    float p[3] = {}, q[3] = {}; grab(sam + 0x94, p, 12); float face = (rd32(sam + 0xA4) & 0xFFFF) * 6.2831853f / 65536, fc = std::cos(face), fs = std::sin(face); u32 man = flagged; if (man) grab(man + 0x94, q, 12);
+    note("throw %s: %u slots changed, guard %08X, %.2f m from Sam", f->name, (u32)done.size(), man, man ? std::hypot(p[0] - q[0], p[1] - q[1]) / 100 : -1);
+    if (man) i_sat.insert(man); if (man && way == 1) CloseHandle(CreateThread(NULL, 0, i_fly, new Fly{man, fc, fs}, 0, NULL)); if (way == 1) b_arm(man, fc, fs); release("throw", 0);
+    u32 t = GetTickCount(), n = 0, told = 0; bool dropped = false; std::string last;
+    for (; (n = GetTickCount() - t) < 7000; Sleep(10)) {       // the originals go back once Sam is through with it
+        if (!samValid() || sam != me) break; std::string s = samState();
+        if (s != last) { note("throw: %.2f s, Sam is in %s", n / 1000.f, s.c_str()); last = s; }
+        if (s == "InterrogateDropState") dropped = true; else if (n > 600 && s != "InterrogateWalkState") break; else if (!dropped && n > 1500) break;
+        if (n / 500 > told && man && rd32(man) == GUARD_VT) { told = n / 500; float z[3] = {}, w[3] = {}; if (grab(sam + 0x94, z, 12) && grab(man + 0x94, w, 12)) note("throw: %.1f s, Sam moved %.2f m, guard %.2f m (%+.2f ahead, %+.2f right of Sam's first direction), height %+.2f m, ragdoll %d", n / 1000.f, std::hypot(z[0] - p[0], z[1] - p[1]) / 100, std::hypot(w[0] - q[0], w[1] - q[1]) / 100, ((w[0] - q[0]) * fc + (w[1] - q[1]) * fs) / 100, ((w[1] - q[1]) * fc - (w[0] - q[0]) * fs) / 100, (w[2] - q[2]) / 100, rd8(rd32(man + 0x29C) + 0x2C)); }
+    }
+    int back = 0; for (size_t i = 0; i < done.size(); i++) { Slot &d = done[i]; if (!slotOk(d, d.id, d.ref)) continue; for (auto &s : i_slots) if (s.at == d.at) { wr32(d.at + 8, s.ref); wr32(d.at, s.id); count(d.ref, -1); back++; } }
+    note("throw: over after %.2f s%s, %d of %u slots put back", n / 1000.f, dropped ? "" : ", THE RELEASE DID NOT START", back, (u32)done.size());
+}
+static DWORD WINAPI interThread(LPVOID) {
+    u32 who = 0, at = 0, seen = 0, of = 0; bool walked = false;
+    for (;; Sleep(15)) {
+        if (samValid() && of != sam) { of = sam; i_sat.clear(); }
+        if (samValid() && grabOn && grabAt != seen) { seen = grabAt; try { i_grab(); } catch (...) { note("grab: error"); } }
+        if (samValid() && flagged && samState() == "InterrogateDropState") i_sat.insert(flagged);
+        int way = interAsk; if (!samValid() || samState() != "InterrogateWalkState") { interAsk = 0; walked = false; continue; }
+        if (who != sam || GetTickCount() - at > 60000) { who = sam; i_look(); at = GetTickCount(); }      // once per level, then once a minute at most
+        if (!walked) { walked = true; b_find(); }                       // once per grab: parts of a level come and go
+        if (way) { interAsk = 0; if (interCan) try { i_throw(way); } catch (...) { note("throw stopped: error"); } }
+    }
+}

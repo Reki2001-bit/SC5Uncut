@@ -1,12 +1,12 @@
 # Splinter Cell: Conviction – Uncut
 
-**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging and carrying, guard interrogations, sharper shadows and its own on-screen prompts.**
+**More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging and carrying, guard interrogations and throws, sharper shadows and its own on-screen prompts.**
 
-This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards and release them, adds a Force Throw for human shields, and lets Sam drag bodies out of sight or carry them on his shoulder. The plugin changes memory only. The one exception is optional: body carrying needs extra animations, which a script adds to two of your game files (and can remove again).
+This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards, release them or throw them through a door, adds a Force Throw for human shields, and lets Sam drag bodies out of sight or carry them on his shoulder. The plugin changes memory only. The one exception is optional: body carrying and the interrogation throws need extra animations, which scripts add to two of your game files (and can remove again).
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.4.0**
+Current version: **v1.5.0**
 
 ## H2H Real Comparison
 
@@ -33,9 +33,15 @@ The following comparison shows the original game behavior alongside the restored
 - Needs your own copy of **Splinter Cell: Blacklist** and a [one-time setup](#optional-body-carrying). Without it, everything else in Uncut works as before.
 
 ### Guard Interrogations
-- Turn on **Interrogate Mode** to grab the nearest ordinary guard for interrogation, not just story targets.
+- Press **V** near an ordinary guard to grab him for interrogation, not just story targets. Your melee key still does normal takedowns; there is no mode to switch.
 - **Release** him while you're walking him around, instead of having to finish him.
-- Switch back to **Kill Mode** for normal takedowns.
+- A guard you let go sits on the floor. Press **V** to pick him up again.
+
+### Interrogation Throws
+- **Throw** the guard you are interrogating, with the throws of the E3 2009 prototype: forward, backward, left or right.
+- Press the throw key **twice** for a far throw. He flies several metres and stays limp for a moment, so mind the windows.
+- A guard thrown forward **breaks the door** he hits, like the game's own human shield bash. This works for closed wooden and glass doors. Metal, locked and open doors stay as they are, and so do some single doors that the game builds differently.
+- Needs your own copy of the **May 29, 2009 E3 prototype** and a [one-time setup](#optional-interrogation-throws). Without it, you can still interrogate and release.
 
 ### Force Throw
 - Throw your human shield clear without smashing their head into a nearby wall, so no more unwanted contextual hits.
@@ -61,7 +67,7 @@ The following comparison shows the original game behavior alongside the restored
 - **Invisibility** (F7)
 
 ### On-Screen Prompts
-- Prompts for interrogating, releasing, dragging and Force Throw, shown with the game's own button prompts at the bottom left, in its own font and icons.
+- Prompts for interrogating, releasing, throwing, dragging and Force Throw, shown with the game's own button prompts at the bottom left, in its own font and icons.
 - Prefer the mod's old text? Set `NativePrompts=0`.
 - Prompts switch between keyboard keys and controller icons depending on what you used last.
 - The help list and the old text can show controller icons in color or in black and white.
@@ -122,16 +128,37 @@ The script adds 49 animations to two `Animations.bundle` files (in `data/Animati
 
 If Steam or Ubisoft Connect checks or repairs the game's files, run the script again.
 
+### Optional: interrogation throws
+
+Four of the five throws come from the **May 29, 2009 E3 prototype** (Xbox 360), the fifth is a leftover in the finished game. They are not included here and can't be, so a script makes them on your PC from your own copies. The prototype is only read.
+
+1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
+2. If your copy of the prototype is a disc image or an archive, unpack it.
+3. Keep [`tools/install_throws.py`](tools/install_throws.py) and [`tools/install_carry.py`](tools/install_carry.py) in the same folder (both are in the release zip), and run the first one:
+
+   `python install_throws.py "path/to/Splinter Cell Conviction" "path/to/prototype"`
+
+4. Start the game, interrogate a guard, and the throws appear in the prompts.
+
+The script adds 10 animations to the same two `Animations.bundle` files as body carrying and checks that everything else in them is unchanged. To take them out again:
+
+`python install_throws.py --undo "path/to/Splinter Cell Conviction"`
+
+You can use both scripts, in any order. Use the `install_carry.py` of this version: the one from v1.4.0 removes the throws when you run it again. If Steam or Ubisoft Connect checks or repairs the game's files, run the scripts again.
+
 ### Controls
 
 | Action | Keyboard | Controller |
 |---|---|---|
-| Interrogate Mode / Kill Mode | V | RB + D-pad Right |
+| Interrogate a guard | V | RB + D-pad Right |
 | Drag body / let go | G (tap) | RB + D-pad Left (tap) |
 | Carry body | G (hold) | RB + D-pad Left (hold) |
 | While carrying: put down (standing) / let go (walking) | G | RB + D-pad Left |
 | While carrying: throw | C | B |
 | Release target | V | A |
+| Throw target backward | X | X |
+| Throw target forward / left / back / right | W / A / S / D + X | Left stick + X |
+| Far throw | X twice | X twice |
 | Force Throw (holding a human shield) | X | LB + B |
 | Show controls | F1 | Hold Back |
 | God Mode | F6 | |
@@ -150,6 +177,9 @@ If Steam or Ubisoft Connect checks or repairs the game's files, run the script a
 | `[Keys]` | Change any keyboard or controller binding. Set `Melee` to your in-game melee key. |
 | `H2HCamera`, `GodMode`, `Invincible`, `Invisible` | `1` turns the feature on at startup |
 | `Reach` | How close a guard must be to be interrogated |
+| `FarThrow`, `FarThrowUp` | Speed of the far throw, ahead and up, in metres per second |
+| `FarThrowLimp` | How long he stays limp after a far throw, in seconds |
+| `BreakDoors` | `0` keeps doors whole when you throw a guard at them |
 | `BodyDrag` | `0` turns body dragging off (needs a restart) |
 | `DragDistance` | How far away a stuck body can be before Sam lets go, in metres |
 | `DragClimb` | `0` makes Sam let go when he climbs |
@@ -167,7 +197,7 @@ If Steam or Ubisoft Connect checks or repairs the game's files, run the script a
 | `Show` | `0` hides all of the mod's on-screen text |
 | `Intro` | `0` skips the startup credit |
 | `Height`, `Across`, `Size` | Position and size of the mod's own text |
-| `LabelSeconds` | How long the mode label stays before fading |
+| `LabelSeconds` | How long the mod's short messages stay before fading |
 
 ## Background & Discovery
 
@@ -196,6 +226,8 @@ The plugin works by:
 - Finding the player and guard objects in memory.
 - Flipping the game's own flags, such as `m_bEnableH2HReal` at offset `+0xA28` (bit `2`).
 - Using the game's own `InterrogateDropState` to release an interrogation target.
+- Throwing an interrogation target by pointing that release move to a pair of throw animations for the length of one throw.
+- Breaking a door by calling the function the game itself uses when Sam bashes a human shield through one.
 - Patching one byte of game code in memory while a Force Throw is active.
 - Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
 - Carrying bodies by pointing Sam's standing and walking entries in the game's move table to the added animations, and holding the body's hips and spine to his shoulders while its limbs hang free.

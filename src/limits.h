@@ -69,6 +69,6 @@ static void limitsFrame() {
         note("limits OFF: %d of %u actions allowed again; strongest movement input %.2f (1 = run, 0.5 = walk), lowered %ld times", back, (u32)l_mine.size(), r_most, y_lowered); r_most = 0; y_lowered = 0; l_sam = 0; l_mine.clear(); l_added.clear();
     }
 }
-static void (*l_before)() = NULL;
-static void l_each() { if (l_before) l_before(); limitsFrame(); }
+static void (*l_before)() = NULL; static void (*volatile doorFrame)() = NULL;      // doors.h
+static void l_each() { if (l_before) l_before(); limitsFrame(); if (doorFrame) doorFrame(); }
 static void limitsHook() { void (*now)() = g_eachFrame; if (now && now != l_each) { l_before = now; g_eachFrame = l_each; note("limits: running with the game's own updates"); } }

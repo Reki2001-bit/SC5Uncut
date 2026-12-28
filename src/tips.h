@@ -24,25 +24,27 @@ static void *__cdecl hkIcon(int slot, void *result) {
 static std::wstring iconFor(const char *t) {
     static const std::map<std::string, int> joy = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
     std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
-    if (*t == '[') {
+    while (*t == '[') {                                      // more than one key = pressed one after the other
         const char *e = strchr(t, ']'); if (!e) return L"";
         std::string k(t + 1, e);
-        if (k == "MOUSE4" || k == "MOUSE5") out = std::string("<img src='") + (k == "MOUSE4" ? "MOUSE_SIDEBACK" : "MOUSE_SIDEFORWARD") + "' width='36' height='36' vspace='-8'>";
-        else out = "<font color='#D00000'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
+        if (k == "MOUSE4" || k == "MOUSE5") out += std::string("<img src='") + (k == "MOUSE4" ? "MOUSE_SIDEBACK" : "MOUSE_SIDEFORWARD") + "' width='36' height='36' vspace='-8'>";
+        else out += "<font color='#D00000'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
+        t = e + 1;
     }
+    bool plus = false;
     while (*t == '{') {
         const char *e = strchr(t, '}'); if (!e) break;
         auto it = joy.find(std::string(t + 1, e)); if (it == joy.end()) break;
-        if (!out.empty()) out += "+";
+        if (plus) out += "+";
         out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
-        t = e + 1; if (*t == '+') t++;
+        t = e + 1; plus = *t == '+'; if (plus) t++;
     }
     if (!out.empty()) out = hold + out;
     return std::wstring(out.begin(), out.end());
 }
 
 // Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
-static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE MODE", L"KILL MODE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY"};
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"FAR THROW", L"THROW"};
 static int tipOne(const std::string &l) {
     size_t k = l.compare(0, 5, "HOLD ") ? 0 : 5; if (l.size() <= k || (l[k] != '[' && l[k] != '{')) return 0;
     for (int i = 1; i < (int)(sizeof WORDS / sizeof *WORDS); i++) {
@@ -51,10 +53,16 @@ static int tipOne(const std::string &l) {
     }
     return 0;
 }
-// one or two lines of keys and words; anything else (the help, messages) is drawn by the mod itself
-static int tipFor(const char *text, bool second = false) {
-    std::string l = text; size_t cut = l.find('\n'); if (cut == std::string::npos) return second ? 0 : tipOne(l);
-    int a = tipOne(l.substr(0, cut)), b = tipOne(l.substr(cut + 1)); return !a || !b ? 0 : second ? b : a;
+// one to three lines of keys and words; anything else (the help, messages) is drawn by the mod itself
+static int tipFor(const char *text, int line = 0, std::string *own = NULL) {
+    std::string l = text; int word = 0, n = 0;
+    for (size_t from = 0; from != std::string::npos; n++) {
+        size_t cut = l.find('\n', from); std::string one = l.substr(from, cut == std::string::npos ? cut : cut - from); int w = tipOne(one);
+        if (!w || n > 2) return 0;
+        if (n == line) { word = w; if (own) *own = one; }
+        from = cut == std::string::npos ? cut : cut + 1;
+    }
+    return word;
 }
 
 static int slotNamed(u32 panel, const char *want) {
@@ -66,9 +74,9 @@ static int slotNamed(u32 panel, const char *want) {
     }
     return -1;
 }
-// The second line has a slot of its own (D-pad right), just above the first.
+// The second and third line have slots of their own (D-pad right and up), above the first.
 struct Line { const char *name; int slot; bool shown, owns; std::wstring icon, text; };
-static Line g_lines[1] = {{"HudDPadRightButton", -1}};
+static Line g_lines[2] = {{"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}};
 static Line *lineAt(void *panel, int slot) { if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
 static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
     if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
@@ -87,13 +95,13 @@ static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state
     oShowTip(panel, slot, state);
 }
 static void showLines(u32 panel, const char *now) {
-    for (int i = 0; i < 1; i++) {
+    for (int i = 0; i < 2; i++) {
         Line &l = g_lines[i]; if (l.slot < 0) continue;
         u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + l.slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + l.slot * 4);
         if (l.shown && !*state) l.shown = false;
         if (l.owns && !*state) l.owns = false;
         if (l.owns || (!l.shown && *state)) continue;        // the game is using this one
-        int word = cfg.nativePrompts && !rd32(panel + 0x818) ? tipFor(now, true) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(strchr(now, '\n') + 1) : L"", text = WORDS[word];
+        std::string own; int word = cfg.nativePrompts && !rd32(panel + 0x818) ? tipFor(now, i + 1, &own) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(own.c_str()) : L"", text = WORDS[word];
         if (!want && !l.shown) continue;
         g_inside = true; g_iconSlot = l.slot;
         if (!want) { oShowTip((void *)(uintptr_t)panel, l.slot, 0); l.shown = false; }
