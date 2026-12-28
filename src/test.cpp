@@ -67,6 +67,13 @@ int main() {
     assert(sam == S && guards.size() == 2); assert(rd32(S+0xA28) == 0);
     assert(run(1200) == ""); assert(run(1000) == "[F1] / HOLD {BACK}  SHOW CONTROLS");
     assert(run(4000) == "");
+    {   // split screen: whose controller is it, and player 2's one must not change player 1's prompts
+        std::string ff = "[GENERAL]\r\nX = 1\r\n[SPLITSCREEN]\r\nEnable = 1   // Restores\r\nGamepadPlayer1 = 0    // Gamepad of player 1 (1-4)\r\nGamepadPlayer2 = 1\r\n[2INSTANCESPLITSCREEN]\r\nGamepadPlayer1 = 3\r\n";
+        assert(firstPad(ff) == -1); assert(firstPad("") == -1); assert(firstPad("[2INSTANCESPLITSCREEN]\nGamepadPlayer1=2\n") == -1); assert(firstPad("[SPLITSCREEN]\nEnable=1\n[A]\nGamepadPlayer1=2\n") == -1);
+        assert(firstPad("[SPLITSCREEN]\nGamepadPlayer1 = 2 // x\n") == 1); assert(firstPad("[SplitScreen]\nGamepadPlayer2=1\nGamepadPlayer1=4") == 3); assert(firstPad("[SPLITSCREEN]\nGamepadPlayer1=9\n") == -1);
+        in.lx = 30000; run(); assert(usingPad); in.lx = 0; in.noPad = true; run(); assert(!usingPad); in.noPad = false; run(); assert(!usingPad);
+        g_firstSam = 0xDEAD0000; findSam(); assert(sam == S); g_firstSam = S; findSam(); assert(sam == S); g_firstSam = 0;
+    }
     // interrogate mode
     for (u32 g : {G1, G2}) put(g+0x55C, 100);
     assert(run() == "[V] INTERROGATE"); flt(G1+0x94, 201); flt(G2+0x94, 290); assert(run() == ""); 
@@ -120,12 +127,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74) == "MOD RELOADED");
-    assert(tap(0x70).find("CONVICTION UNCUT V1.5.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.5.1") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.5.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.5.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.5.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.5.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.5.1") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.5.1") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.5.1") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.5.1") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n[HUD]\r\nHeight=80\r\n");

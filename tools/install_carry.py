@@ -6,6 +6,9 @@ Splinter Cell: Blacklist. No game files come with this script. Blacklist is only
 
 Needs Python 3.8 or newer. Close the game first. It takes less than a minute.
 
+Put this script and your Blacklist folder into Conviction's main folder and run the
+script. Run it again to remove the moves. In a terminal you can also name the folders:
+
     python install_carry.py "CONVICTION FOLDER" "BLACKLIST FOLDER"
     python install_carry.py --undo "CONVICTION FOLDER"
 
@@ -16,7 +19,7 @@ What it changes in Conviction:
 The two originals are kept beside the new files as Animations.bundle.uncut_backup.
 --undo puts them back. The throws of install_throws.py, if you have them, stay in both cases.
 """
-import bisect, hashlib, math, os, struct, sys, zlib
+import bisect, hashlib, math, os, struct, sys, traceback, zlib
 
 BACKUP = ".uncut_backup"
 BUNDLES = ("data/AnimationsBundle/Pc/Auto/Common/Animations.bundle",
@@ -58,6 +61,40 @@ def game_root(where, must_have, name):
             return folder
         folder = os.path.dirname(folder)
     raise Problem("This does not look like the folder of %s: %s\n(%s is missing)" % (name, where, must_have))
+
+
+def own_conviction():
+    """Conviction's main folder, when this script (or the terminal) is somewhere in it"""
+    for folder in (os.path.dirname(os.path.abspath(__file__)), os.getcwd()):
+        for _ in range(6):
+            if inside(folder, BUNDLES[0]) and inside(folder, "src/system/conviction_game.exe"):
+                return folder
+            folder = os.path.dirname(folder)
+    raise Problem("Put this script into the main folder of Splinter Cell: Conviction\n"
+                  "(the one with the folders \"data\" and \"src\" in it) and run it again.")
+
+
+def subfolders(folder):
+    try:
+        return [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if os.path.isdir(os.path.join(folder, n))]
+    except OSError:
+        return []
+
+
+def search(root, paths, name):
+    """The folder that has one of these paths: in Conviction's main folder, up to three levels down, or right beside Conviction"""
+    level = [f for f in subfolders(root) if os.path.basename(f).lower() not in ("data", "src", "redist", "support")]
+    for look in (0, 1, 2, 3):
+        for folder in [root] + level if look == 0 else level:
+            if any(inside(folder, p) for p in paths):
+                return folder
+        if look < 2:
+            level = [s for f in level for s in subfolders(f)]
+        else:
+            level = subfolders(os.path.dirname(root))
+    raise Problem("%s was not found. Put its folder into this one and run the script again:\n  %s\n"
+                  "Copy the folder itself. Do not mix its files with Conviction's.\n"
+                  "If your copy is a disc image or an archive, unpack it first." % (name, root))
 
 
 def read(path):
@@ -1356,28 +1393,60 @@ def undo(conviction):
           else "Nothing to do: the carry moves are not installed.")
 
 
+def ask_undo(what):
+    """Started without a terminal there is no --undo, so the script asks."""
+    if not (sys.stdin and sys.stdin.isatty()):
+        return False
+    answer = input("%s are already installed.\nPress Enter to install them again, or type R and press Enter to remove them: " % what)
+    return answer.strip().lower() in ("r", "remove")
+
+
+def start(main):
+    """Runs a script, explains problems, and keeps the window open if the script was not given any folders."""
+    code = 1
+    try:
+        for stream in (sys.stdout, sys.stderr):                   # a folder name must never stop the script half way
+            stream.reconfigure(errors="replace")
+        if sys.version_info < (3, 8):
+            raise Problem("This needs Python 3.8 or newer.")
+        code = main(sys.argv[1:])
+    except Problem as e:
+        print("\nProblem: %s" % e, file=sys.stderr)
+    except PermissionError as e:
+        print("\nProblem: %s\nClose the game and try again. If that does not help, run the script as administrator." % e, file=sys.stderr)
+    except OSError as e:
+        print("\nProblem: %s" % e, file=sys.stderr)
+    except (ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
+        print("\nProblem: a game file is not as expected (%s: %s). Nothing was changed.\n"
+              "Is one of the games modded or an unusual version?" % (type(e).__name__, e), file=sys.stderr)
+    except KeyboardInterrupt:
+        print("\nStopped.", file=sys.stderr)
+    except Exception:
+        traceback.print_exc()
+    if len(sys.argv) == 1 and sys.stdin and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to close this window.")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    sys.exit(code)
+
+
 def main(args):
-    if sys.version_info < (3, 8):
-        raise Problem("This needs Python 3.8 or newer.")
-    for stream in (sys.stdout, sys.stderr):                       # a folder name must never stop the script half way
-        stream.reconfigure(errors="replace")
-    if len(args) == 2 and args[0] == "--undo":
+    if args in ([], ["--undo"]):
+        root = own_conviction()
+        if args or (any(OURS & set(read_bundle(read(p))) for p in find_conviction(root)[1]) and ask_undo("The carry moves")):
+            undo(root)
+        else:
+            install(root, search(root, [MOVEBODY], "Splinter Cell: Blacklist"))
+    elif len(args) == 2 and args[0] == "--undo":
         undo(args[1])
     elif len(args) == 2 and not args[0].startswith("-"):
         install(*args)
     else:
         print(__doc__)
-        return 0 if args and args[0] in ("-h", "--help") else 2
+        return 0 if args[0] in ("-h", "--help") else 2
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (Problem, OSError) as e:
-        print("Problem: %s" % e, file=sys.stderr)
-        sys.exit(1)
-    except (ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
-        print("Problem: a game file is not as expected (%s: %s). Nothing was changed.\n"
-              "Is one of the games modded or an unusual version?" % (type(e).__name__, e), file=sys.stderr)
-        sys.exit(1)
+    start(main)

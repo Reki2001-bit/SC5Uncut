@@ -4,6 +4,9 @@ E3 prototype (May 29, 2009, Xbox 360), for the Uncut mod. No sounds come with th
 
 Needs Python 3.8 or newer, and ffmpeg (installed, or ffmpeg.exe next to this script).
 
+Put this script, install_carry.py and your prototype's folder into Conviction's main
+folder and run this script. In a terminal you can also name the folders:
+
     python extract_e3_sounds.py "PROTOTYPE FOLDER" "GAME FOLDER/src/system"
 
 The second folder is where conviction_game.exe is. Without it, the sounds go to the current folder.
@@ -11,12 +14,18 @@ Either way they end up in a folder called uncut_sounds. The prototype itself is 
 """
 import os, shutil, struct, subprocess, sys, tempfile, wave
 
+sys.dont_write_bytecode = True                                    # no __pycache__ folder in the game
+try:
+    from install_carry import Problem, inside, own_conviction, search, start
+except ImportError:
+    print("Problem: install_carry.py (from the same version of the mod) must be in the same folder as this script.")
+    if len(sys.argv) == 1 and sys.stdin and sys.stdin.isatty():
+        input("\nPress Enter to close this window.")
+    sys.exit(1)
+
 # Play_sfx_me_select1_obj to Play_sfx_me_select6_obj
+FIX = "Sounds/Xbox360/Packages/Fix.pk"
 EVENTS = (0x737152, 0x737155, 0x737150, 0x73714F, 0x737153, 0x737159)
-
-
-class Problem(Exception):
-    pass
 
 
 def find_package(where):
@@ -34,11 +43,11 @@ def find_package(where):
                   "\nIf your copy is a disc image or an archive, unpack it first.")
 
 
-def find_ffmpeg():
-    here = os.path.dirname(os.path.abspath(__file__))
-    for name in ("ffmpeg.exe", "ffmpeg"):
-        if os.path.isfile(os.path.join(here, name)):
-            return os.path.join(here, name)
+def find_ffmpeg(target):
+    for folder in (os.path.dirname(os.path.abspath(__file__)), target):
+        for name in ("ffmpeg.exe", "ffmpeg"):
+            if os.path.isfile(os.path.join(folder, name)):
+                return os.path.abspath(os.path.join(folder, name))
     found = shutil.which("ffmpeg")
     if not found:
         raise Problem("ffmpeg was not found. Install it, or put ffmpeg.exe next to this script (https://ffmpeg.org).")
@@ -91,13 +100,18 @@ def as_xma(package, event):
 
 
 def main(args):
-    if not 1 <= len(args) <= 2 or args[0] in ("-h", "--help"):
+    if len(args) > 2 or args and args[0].startswith("-"):
         print(__doc__)
-        return 0 if args and args[0] in ("-h", "--help") else 2
+        return 0 if args[0] in ("-h", "--help") else 2
+    if not args:
+        root = own_conviction()
+        where = ["Default/" + FIX, FIX]
+        found = search(root, where, "The E3 prototype (May 29, 2009)")
+        args = [next(p for p in (inside(found, w) for w in where) if p), inside(root, "src/system")]
     target = args[1] if len(args) == 2 else "."
     if not os.path.isdir(target):
         raise Problem("There is no such folder: " + target)
-    ffmpeg = find_ffmpeg()
+    ffmpeg = find_ffmpeg(target)
     path = find_package(args[0])
     print("Reading " + path)
     package = Package(path)
@@ -128,8 +142,4 @@ def main(args):
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (Problem, OSError) as e:
-        print("Problem: %s" % e, file=sys.stderr)
-        sys.exit(1)
+    start(main)

@@ -154,8 +154,9 @@ static void readInput(Input &in) {
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     in.foreground = pid == GetCurrentProcessId();
     for (int k = 1; k < 256; k++) in.key[k] = (GetAsyncKeyState(k) & 0x8000) != 0;
-    PadState s;
-    if (xget && xget(0, &s) == 0) { in.buttons = s.buttons; in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; }
+    static const int splitPad = [] { std::string t; for (const char *d : {"scripts\\", "", "plugins\\"}) if (readFile(g_dir + d + "SplinterCellConviction.FusionFix.ini", t)) break; return firstPad(t); }();
+    PadState s; int pad = g_split ? splitPad : 0; in.noPad = pad < 0;       // in split screen FusionFix decides whose controller is whose
+    if (pad >= 0 && xget && xget(pad, &s) == 0) { in.buttons = s.buttons; in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; }
 }
 
 // ------------------------------------------------------------------ body dragging
@@ -216,11 +217,11 @@ static DWORD WINAPI bodySearch(LPVOID) {
     u32 last = 0; bool hooked = false;
     for (;; Sleep(500)) {
         EnterCriticalSection(&g_bodyLock); u32 me = g_bodySam; LeaveCriticalSection(&g_bodyLock);
-        bool here = isSam(me);
+        bool here = isSam(me); if (u32 f = g_firstSam) if (here && f != me && !dragging && isSam(f)) here = false;      // that was player 2
         if (!here || !last || ticks() - last > 15000) {
             if (!here) {
                 me = 0;
-                for (u32 o : objects(SAM_VT)) if (isSam(o)) { me = o; break; }
+                if (isSam(g_firstSam)) me = g_firstSam; else for (u32 o : objects(SAM_VT)) if (isSam(o)) { me = o; break; }
                 if (!me) { Sleep(2000); continue; }
             }
             std::vector<u32> list = objects(GUARD_VT);
@@ -261,10 +262,11 @@ static void pump() {
 #include "lights.h"
 #include "carry.h"
 #include "inter.h"
+#include "split.h"
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.5.0 started ---");
+    logLine("--- conviction_uncut v1.5.1 started ---");
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early
@@ -281,7 +283,7 @@ static DWORD WINAPI run(LPVOID) {
     while (true) {
         readInput(in);
         in.drawing = g_drawing;
-        publish(step(in));
+        publish(step(in)); splitStep();
         Sleep(10);
     }
 }

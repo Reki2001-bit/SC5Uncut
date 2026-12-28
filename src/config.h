@@ -1,7 +1,7 @@
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
 "; ==========================================================\r\n"
-";  SPLINTER CELL: CONVICTION - UNCUT v1.5.0\r\n"
+";  SPLINTER CELL: CONVICTION - UNCUT v1.5.1\r\n"
 ";  Edit a value, save this file, then press F5 in the game.\r\n"
 ";  Delete this file to get the default settings back.\r\n"
 "; ==========================================================\r\n"

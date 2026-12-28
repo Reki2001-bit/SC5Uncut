@@ -96,7 +96,7 @@ static std::string tag(const Bind &k, const Combo &c) {
     return k.key ? "[" + k.name + "] " : "";
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.5.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.5.1\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -184,7 +184,8 @@ static std::string quick(Input &in) {
     if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = 0; in.lx = in.ly = in.rx = in.ry = 0; }
 
     // which device was used last, so prompts show the right buttons
-    if (in.buttons || abs(in.lx) > 16000 || abs(in.ly) > 16000 || abs(in.rx) > 16000 || abs(in.ry) > 16000) usingPad = true;
+    if (in.noPad) usingPad = false;
+    else if (in.buttons || abs(in.lx) > 16000 || abs(in.ly) > 16000 || abs(in.rx) > 16000 || abs(in.ry) > 16000) usingPad = true;
     else for (int k : {0x57, 0x41, 0x53, 0x44, 0x20, 0x01, 0x02, cfg.interrogate.key, cfg.release.key, cfg.throwKey.key, cfg.drag.key, cfg.carryThrow.key})
         if (keyHeld(in, k)) { usingPad = false; break; }
 

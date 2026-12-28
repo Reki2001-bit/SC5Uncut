@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.5.0**
+Current version: **v1.5.1**
 
 ## H2H Real Comparison
 
@@ -76,6 +76,7 @@ The following comparison shows the original game behavior alongside the restored
 ### Convenience
 - Settings and key bindings in a simple `.ini` file.
 - Reloads itself after checkpoints and level changes (or press **F5**).
+- Works alongside FusionFix's split screen, for player 1. Player 1's controller follows FusionFix's `GamepadPlayer1` setting.
 
 ## Installation
 
@@ -99,32 +100,37 @@ The following comparison shows the original game behavior alongside the restored
 6. If you used the separate shadow plugin, delete `conviction_shadows.asi`; Uncut now includes it and takes over its settings.
 7. Launch the game. The mod's credit appears a couple of seconds after startup.
 
+### Optional extras: preparing the scripts
+
+The next three sections use small scripts that take what they need from your own copies of the games.
+
+1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
+2. Copy the three `.py` files from the release zip (or from [`tools`](tools)) into Conviction's **main folder**, the one with the folders `data` and `src` in it.
+3. Put your copy of the other game into that folder too, as a folder of its own. **Don't mix its files with Conviction's.** Its name doesn't matter. If it's a disc image or an archive, unpack it first.
+4. Double-click a script. It finds the games by itself, and the window stays open until you press Enter.
+
+You can delete the scripts and the other game's folder afterwards. If you prefer a terminal, each script also takes the folders as before; `--help` shows how.
+
 ### Optional: the E3 sound for marking lights
 
 The retail game still lists the prototype's sounds for marking objects, but their audio was removed. If you have your own copy of the **May 29, 2009 E3 prototype**, you can get them from it. They are not included here and can't be.
 
-1. Install [Python](https://www.python.org) 3.8 or newer and [ffmpeg](https://ffmpeg.org) (on Windows you can also put `ffmpeg.exe` next to the script).
-2. If your copy is a disc image or an archive, unpack it.
-3. Run [`tools/extract_e3_sounds.py`](tools/extract_e3_sounds.py) (also in the release zip) with the prototype's folder and the folder of `conviction_game.exe`:
-
-   `python extract_e3_sounds.py "path/to/prototype" "path/to/Splinter Cell Conviction/src/system"`
-
+1. [Prepare the scripts](#optional-extras-preparing-the-scripts). This one also needs [ffmpeg](https://ffmpeg.org) (on Windows you can put `ffmpeg.exe` next to the script).
+2. Put the prototype's folder into Conviction's main folder.
+3. Run `extract_e3_sounds.py`.
 4. Restart the game. Uncut finds the new `uncut_sounds` folder by itself. Change how loud it is with `LightVolume`.
 
 ### Optional: body carrying
 
 The moves come from Splinter Cell: Blacklist. They are not included here and can't be, so a script makes them on your PC from your own copies of both games. Blacklist is only read.
 
-1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
-2. Run [`tools/install_carry.py`](tools/install_carry.py) (also in the release zip) with the folders of both games:
+1. [Prepare the scripts](#optional-extras-preparing-the-scripts).
+2. Put your Blacklist folder into Conviction's main folder. You don't have to if Blacklist is already installed right beside Conviction, in the same Steam library.
+   - Blacklist is big, but only one small file of it is needed. You can also make a new folder called `Blacklist` there, with just `data/AnimationsBundle/PC/Auto/Movebody/Animations.bundle` from your copy, in the same subfolders.
+3. Run `install_carry.py`.
+4. Start the game and hold the drag button by a body.
 
-   `python install_carry.py "path/to/Splinter Cell Conviction" "path/to/Splinter Cell Blacklist"`
-
-3. Start the game and hold the drag button by a body.
-
-The script adds 49 animations to two `Animations.bundle` files (in `data/AnimationsBundle/Pc/Auto/Common` and `.../OnDemand/Common`) and makes `src/system/uncut_carry.dat`. It keeps the originals beside them and checks that every original animation is unchanged. To put everything back:
-
-`python install_carry.py --undo "path/to/Splinter Cell Conviction"`
+The script adds 49 animations to two `Animations.bundle` files (in `data/AnimationsBundle/Pc/Auto/Common` and `.../OnDemand/Common`) and makes `src/system/uncut_carry.dat`. It keeps the originals beside them and checks that every original animation is unchanged. To put everything back, run the script again and type `R` when it asks.
 
 If Steam or Ubisoft Connect checks or repairs the game's files, run the script again.
 
@@ -132,19 +138,14 @@ If Steam or Ubisoft Connect checks or repairs the game's files, run the script a
 
 Four of the five throws come from the **May 29, 2009 E3 prototype** (Xbox 360), the fifth is a leftover in the finished game. They are not included here and can't be, so a script makes them on your PC from your own copies. The prototype is only read.
 
-1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
-2. If your copy of the prototype is a disc image or an archive, unpack it.
-3. Keep [`tools/install_throws.py`](tools/install_throws.py) and [`tools/install_carry.py`](tools/install_carry.py) in the same folder (both are in the release zip), and run the first one:
-
-   `python install_throws.py "path/to/Splinter Cell Conviction" "path/to/prototype"`
-
+1. [Prepare the scripts](#optional-extras-preparing-the-scripts).
+2. Put the prototype's folder into Conviction's main folder.
+3. Run `install_throws.py`.
 4. Start the game, interrogate a guard, and the throws appear in the prompts.
 
-The script adds 10 animations to the same two `Animations.bundle` files as body carrying and checks that everything else in them is unchanged. To take them out again:
+The script adds 10 animations to the same two `Animations.bundle` files as body carrying and checks that everything else in them is unchanged. To take them out again, run the script again and type `R` when it asks.
 
-`python install_throws.py --undo "path/to/Splinter Cell Conviction"`
-
-You can use both scripts, in any order. Use the `install_carry.py` of this version: the one from v1.4.0 removes the throws when you run it again. If Steam or Ubisoft Connect checks or repairs the game's files, run the scripts again.
+You can use both scripts, in any order. Use the scripts of one version together: the `install_carry.py` from v1.4.0 removes the throws when you run it again. If Steam or Ubisoft Connect checks or repairs the game's files, run the scripts again.
 
 ### Controls
 

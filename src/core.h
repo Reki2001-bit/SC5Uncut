@@ -1,4 +1,5 @@
 // Game logic. No Windows calls here: the plugin (or the test) provides these.
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
@@ -25,7 +26,9 @@ void logLine(const char *s);
 static const u32 SAM_VT = 0x00FFF134, GUARD_VT = 0x00FFDB2C;
 static const u32 THROW_ADDR = 0x007530A0, DEFAULT_STATE_FUNC = 0x004DA5D4;
 
-struct Input { bool key[256]; unsigned buttons; int lx, ly, rx, ry; bool foreground, drawing; };
+struct Input { bool key[256]; unsigned buttons; int lx, ly, rx, ry; bool foreground, drawing;
+    bool noPad;                         // split screen: player 1 plays with the keyboard, every controller belongs to someone else
+};
 
 #include "config.h"
 
@@ -145,6 +148,15 @@ static bool setInvisible(bool on) {
 
 // ------------------------------------------------------------------ interrogation
 static u32 sam = 0, sm = 0;
+// Split screen (FusionFix) has two players in one game. The mod belongs to player 1.
+static volatile bool g_split = false;                  // two players are on the screen (tips.h)
+static volatile u32 g_firstSam = 0;                    // player 1's character, once known (split.h)
+static int firstPad(const std::string &ini) {          // GamepadPlayer1 in FusionFix's settings: 1 to 4, 0 = keyboard. Returns 0 to 3, or -1
+    std::string all = "\n" + lower(ini); size_t s = all.find("\n[splitscreen]"); if (s == std::string::npos) return -1;
+    size_t end = all.find("\n[", s + 2), k = all.find("\ngamepadplayer1", s), e = k == std::string::npos ? k : all.find('=', k);
+    if (e == std::string::npos || e > end || e > all.find('\n', k + 1)) return -1;
+    int n = atoi(all.c_str() + e + 1); return n >= 1 && n <= 4 ? n - 1 : -1;
+}
 static std::vector<u32> guards;
 static u32 flagged = 0;                                // the guard being interrogated
 static std::map<u32, u32> i_flags;                    // guards the game may interrogate for the length of one press -> their own value
@@ -158,7 +170,8 @@ static bool samValid() {
 }
 static void findSam() {
     sam = sm = 0;
-    for (u32 o : objects(SAM_VT)) {
+    std::vector<u32> all = objects(SAM_VT); if (u32 f = g_firstSam) if (std::find(all.begin(), all.end(), f) != all.end()) all.insert(all.begin(), f);
+    for (u32 o : all) {
         u32 m = rd32(o + 0x728);
         if (m > 0x1000000 && rd32(m + 0x40) == o && className(rd32(m + 0x30)) != "") { sam = o; sm = m; return; }
     }

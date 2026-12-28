@@ -1,6 +1,7 @@
 // Shows the mod's prompts in the game's own button tips (bottom left), with the game's font, icons and fades.
 // Everything happens inside the game's own update of that panel, on its thread. If the game wants the slot, it gets it.
-// Addresses are for the Steam version. If the code there looks different, nothing is hooked and the mod draws its own text.
+// Another mod may have hooked the same functions first (FusionFix does, with its split screen on): then ours runs first and passes on to it.
+// Addresses are for the Steam version. If the code there looks different in any other way, nothing is hooked and the mod draws its own text.
 static const u32 PANEL_VT = 0x011B4FD4, SET_TIP = 0x00DA302F, SHOW_TIP = 0x00DA31E1, SHOW_END = 0x00DA340A, PANEL_UPDATE = 0x00DA3410;
 struct GameText { const wchar_t *text; int length, room; void *allocator; int spare; };
 typedef void (__attribute__((thiscall)) *SetTip_t)(void *, int, GameText *, int);
@@ -113,17 +114,31 @@ static void showLines(u32 panel, const char *now) {
         g_inside = false;
     }
 }
+// Split screen: each player has a panel of their own, and both are updated all the time. (Loading a level also brings a new panel, but the old one stops.)
+static u32 g_ownTurns = 0, g_splitSam = 0, g_otherAt = 0;
+static void otherPanel(u32 panel) {
+    static u32 who = 0, turn = 0; static int both = 0;
+    if (panel != who) { who = panel; both = 0; }
+    if (turn != g_ownTurns) { turn = g_ownTurns; both++; }
+    if (both < 10) return;
+    g_otherAt = GetTickCount(); g_splitSam = sam; if (!g_split) { g_split = true; logLine("split screen: two players, the mod is for player 1"); }
+}
+static void ownPanel() {
+    g_ownTurns++;
+    if (g_split && sam && sam != g_splitSam && GetTickCount() - g_otherAt > 3000) { g_split = false; g_firstSam = 0; logLine("split screen: over"); }
+}
 static void (*volatile g_eachFrame)() = NULL;          // runs on the game's own thread, once per HUD update
 extern "C" void __cdecl beforePanelUpdate(u32 panel) {
     if (g_eachFrame) g_eachFrame();
     if (rd32(panel) != PANEL_VT || g_inside) return;
     if (panel != g_panel) {
+        if (g_panel && GetTickCount() - g_tipsAt < 1000) { otherPanel(panel); return; }       // stay with the first
         g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");
         for (auto &l : g_lines) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; }
         if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, using the mod's own text");
     }
     if (g_slot < 0) return;
-    g_tipsAt = GetTickCount();
+    g_tipsAt = GetTickCount(); ownPanel();
     char now[640]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
     { static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); showLines(panel, now); memcpy(g_icon, keep, sizeof keep); }     // the first line compares its icon with this one
     int want = cfg.nativePrompts ? tipFor(now) : 0;
@@ -154,9 +169,27 @@ __asm__(".globl _hkPanelUpdate\n_hkPanelUpdate:\n pushal\n pushfl\n cld\n subl $
         " pushl %eax\n pushl %ecx\n call _beforePanelUpdate\n addl $4, %esp\n popl %eax\n fxrstor (%eax)\n addl $528, %esp\n popfl\n popal\n jmp *_oPanelUpdate\n");
 static bool calls(u32 at, u32 target) { return rd8(at) == 0xE8 && rd32(at + 1) + at + 5 == target; }
 static bool same(u32 at, const char *want, size_t n) { return readable(at, n) && !memcmp((void *)(uintptr_t)at, want, n); }
+// A jump to another module at the start of the function, and the game's own code after it. `whole` = where the first untouched instruction begins.
+static bool hookedByOther(u32 at, const char *want, size_t n, size_t whole) {
+    if (!readable(at, n) || rd8(at) != 0xE9) return false;
+    u32 to = at + 5 + rd32(at + 1); MEMORY_BASIC_INFORMATION m;
+    if (VirtualQuery((void *)(uintptr_t)to, &m, sizeof m) != sizeof m || m.State != MEM_COMMIT || !(m.Protect & 0xF0) || m.AllocationBase == (void *)GetModuleHandleA(NULL)) return false;
+    for (size_t i = 5; i < n; i++) { int c = rd8(at + i); if (c != (unsigned char)want[i] && !(i < whole && (c == 0x90 || c == 0xCC))) return false; }
+    return true;
+}
+static char g_tipsWhy[160] = ""; static int g_tipsShared = 0;
+static bool usable(const char *name, u32 at, const char *want, size_t n, size_t whole) {
+    if (same(at, want, n)) return true;
+    if (hookedByOther(at, want, n, whole)) { g_tipsShared++; return true; }
+    int k = snprintf(g_tipsWhy, sizeof g_tipsWhy, "%s at %08X has", name, at);
+    for (size_t i = 0; i < n && k < (int)sizeof g_tipsWhy - 4; i++) k += snprintf(g_tipsWhy + k, sizeof g_tipsWhy - k, " %02X", rd8(at + i) & 255);
+    return false;
+}
 static int hookTips() {
-    if (!same(SET_TIP, "\x55\x8B\xEC\x83\xEC\x78\x33\xC0\x53\x56\x8B\x75\x08\x57", 14) || !same(SHOW_TIP, "\x55\x8B\xEC\x83\xEC\x50\x53\x8B\x5D\x08\x85\xDB", 12)
-        || !same(SHOW_END, "\x5E\x5B\xC9\xC2\x08\x00", 6) || !same(PANEL_UPDATE, "\x55\x8D\x6C\x24\x8C\x81\xEC\xF4\x00\x00\x00\x53\x57\x8B\xD9", 15) || !calls(0x00DA3050, ICON) || !calls(0x00DA3088, ASSIGN)) return 0;
+    g_tipsShared = 0;
+    if (!usable("SetTip", SET_TIP, "\x55\x8B\xEC\x83\xEC\x78\x33\xC0\x53\x56\x8B\x75\x08\x57", 14, 6) || !usable("ShowTip", SHOW_TIP, "\x55\x8B\xEC\x83\xEC\x50\x53\x8B\x5D\x08\x85\xDB", 12, 6)
+        || !usable("ShowTip's end", SHOW_END, "\x5E\x5B\xC9\xC2\x08\x00", 6, 0) || !usable("the panel update", PANEL_UPDATE, "\x55\x8D\x6C\x24\x8C\x81\xEC\xF4\x00\x00\x00\x53\x57\x8B\xD9", 15, 5)) return 0;
+    if (!calls(0x00DA3050, ICON) || !calls(0x00DA3088, ASSIGN)) { snprintf(g_tipsWhy, sizeof g_tipsWhy, "the calls inside SetTip go to %08X and %08X", rd32(0x00DA3051) + 0x00DA3055, rd32(0x00DA3089) + 0x00DA308D); return 0; }
     MH_STATUS st = MH_Initialize(); if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) return -1;
     void *a = (void *)(uintptr_t)SET_TIP, *b = (void *)(uintptr_t)SHOW_TIP, *c = (void *)(uintptr_t)PANEL_UPDATE, *d = (void *)(uintptr_t)ICON;
     if (MH_CreateHook(a, (void *)hkSetTip, (void **)&oSetTip) != MH_OK || MH_CreateHook(b, (void *)hkShowTip, (void **)&oShowTip) != MH_OK || MH_CreateHook(c, (void *)hkPanelUpdate, &oPanelUpdate) != MH_OK || MH_CreateHook(d, (void *)hkIcon, (void **)&oIcon) != MH_OK
@@ -166,6 +199,7 @@ static int hookTips() {
 static DWORD WINAPI tipThread(LPVOID) {
     while (!g_drawing) Sleep(200);
     int r = 0; for (int i = 0; i < 60 && !(r = hookTips()); i++) Sleep(1000);
+    if (!r) logLine(g_tipsWhy); else if (r > 0 && g_tipsShared) logLine("game prompts: another mod uses them too (FusionFix split screen?), working together with it");
     logLine(r > 0 ? "game prompts ready" : r ? "game prompts: hooking failed, using the mod's own text" : "game prompts: different game code, using the mod's own text");
     return 0;
 }

@@ -8,6 +8,10 @@ prototype is only read.
 Needs Python 3.8 or newer, and install_carry.py in the same folder as this script.
 Close the game first. It takes a few seconds.
 
+Put this script, install_carry.py and your prototype's folder into Conviction's main
+folder and run this script. Run it again to remove the throws. In a terminal you can
+also name the folders:
+
     python install_throws.py "CONVICTION FOLDER" "PROTOTYPE FOLDER"
     python install_throws.py --undo "CONVICTION FOLDER"
 
@@ -17,13 +21,18 @@ What it changes in Conviction:
 --undo takes these 10 out again. The body carrying moves of install_carry.py are left
 alone, and it does not matter which of the two scripts you run first.
 """
-import os, struct, sys, zlib
+import os, struct, sys
 
+sys.dont_write_bytecode = True                                    # no __pycache__ folder in the game
 try:
-    from install_carry import (IDLE, THROWS, Clip, Problem, add_to_bundle, blocks, bones_of, check, clamp, dec, enc,
-                               events, find_conviction, inside, lzx, nlerp, read, read_bundle, remove_from_bundle, smooth, with_events, write)
+    from install_carry import (IDLE, THROWS, Clip, Problem, add_to_bundle, ask_undo, blocks, bones_of, check, clamp, dec, enc,
+                               events, find_conviction, inside, lzx, nlerp, own_conviction,
+                               read, read_bundle, remove_from_bundle, search, smooth, start, with_events, write)
 except ImportError:
-    sys.exit("Problem: install_carry.py (from the same version of the mod) must be in the same folder as this script.")
+    print("Problem: install_carry.py (from the same version of the mod) must be in the same folder as this script.")
+    if len(sys.argv) == 1 and sys.stdin and sys.stdin.isatty():
+        input("\nPress Enter to close this window.")
+    sys.exit(1)
 
 # Sam's and the guard's animation, and how long after the start of the game's own release the throw begins (seconds).
 # The release keeps Sam's hand on the neck until 1.47 s and hands the guard to the physics at 1.57 s; the throws want that sooner.
@@ -304,27 +313,21 @@ def undo(conviction):
 
 
 def main(args):
-    if sys.version_info < (3, 8):
-        raise Problem("This needs Python 3.8 or newer.")
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(errors="replace")
-    if len(args) == 2 and args[0] == "--undo":
+    if args in ([], ["--undo"]):
+        root = own_conviction()
+        if args or (any(without_throws(p)[1] for p in find_conviction(root)[1]) and ask_undo("The throws")):
+            undo(root)
+        else:
+            install(root, search(root, ["Default/AnimationsBundle/Xenon/" + SINGLE, "AnimationsBundle/Xenon/" + SINGLE], "The E3 prototype (May 29, 2009)"))
+    elif len(args) == 2 and args[0] == "--undo":
         undo(args[1])
     elif len(args) == 2 and not args[0].startswith("-"):
         install(*args)
     else:
         print(__doc__)
-        return 0 if args and args[0] in ("-h", "--help") else 2
+        return 0 if args[0] in ("-h", "--help") else 2
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (Problem, OSError) as e:
-        print("Problem: %s" % e, file=sys.stderr)
-        sys.exit(1)
-    except (ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
-        print("Problem: a game file is not as expected (%s: %s). Nothing was changed.\n"
-              "Is one of the games modded or an unusual version?" % (type(e).__name__, e), file=sys.stderr)
-        sys.exit(1)
+    start(main)
