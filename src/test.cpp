@@ -130,12 +130,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.6.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.6.1") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.6.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.6.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.6.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.6.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.6.1") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.6.1") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.6.1") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.6.1") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
@@ -228,6 +228,8 @@ int main() {
         bodyNear2 = true;
         in.foreground = false; in.buttons2 = 0x204; run(); in.buttons2 = 0; run(); in.foreground = true; assert(dragPresses2 == n2 + 1);
         cfg.dragCrouched = true; assert(secondText() == ""); in.buttons2 = 0x204; run(); in.buttons2 = 0; run(); assert(dragPresses2 == n2 + 1); cfg.dragCrouched = false; g_split = false; g_secondSam = 0; assert(secondText() == ""); in.foreground = fg; in.buttons = held;
+        const char *cfg = "; settings\r\n[2INSTANCESPLITSCREEN]\r\nEnable = 0\r\n\r\n[SPLITSCREEN]\r\n; Player 1 Gamepad: 0 = Keyboard and mouse, 1 = Controller 1\r\nGamepadPlayer1 = 2\r\n\r\n; Player 2 Gamepad: 0 = None\r\nGamepadPlayer2 = 3\r\n\r\n[LAN]\r\nFixLAN = 1\r\n";      // FusionFix's newer .cfg
+        assert(firstPad(cfg) == 1 && secondPad(cfg) == 2);
         assert(secondPad("[SPLITSCREEN]\nGamepadPlayer1=1\nGamepadPlayer2=2") == 1 && secondPad("[SPLITSCREEN]\nEnable=1\n") == 0 && secondPad("[SPLITSCREEN]\nGamepadPlayer2=0\n") == -1);
         put(G2+0x29C, old1); put(G2+0x55C, hp); put(G2+0x680, 0x1000); letGo2("test"); body(true); assert(!dragging); drag.limp.clear(); put(RAG+0x2C, 3); M[G1+0x53] = 0; body();
     }

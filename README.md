@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.6.0**
+Current version: **v1.6.1**
 
 ## H2H Real Comparison
 
@@ -79,8 +79,8 @@ The following comparison shows the original game behavior alongside the restored
 ### Split Screen (with FusionFix)
 - Player 2 can interrogate, release, throw, drag and carry too, with the controller buttons and prompts on their own half of the screen.
 - Both of you can carry a body on the shoulder at the same time, each your own.
-- Whose controller is whose follows FusionFix's `GamepadPlayer1` and `GamepadPlayer2` settings.
-- On Linux, the original FusionFix crashed the game in our tests ("General protection fault"), so split screen was tested there with a patched FusionFix, which is not included.
+- Whose controller is whose follows FusionFix's own settings for player 1's and player 2's gamepad, in its new `.cfg` file or its older `.ini`. Restart the game after changing them.
+- **Linux:** the FusionFix release from October 4, 2026 crashed the game in our tests with split screen on ("General protection fault"). [FusionFix has fixed this since](https://github.com/ThirteenAG/WidescreenFixesPack/issues/2363): use a newer build. Uncut was tested with the developer build from December 28, 2026.
 
 ## Installation
 

@@ -165,7 +165,7 @@ static void second(const Input &in) {                      // main thread, every
     bool let = pad(cfg.releasePad); if (let && !wasLet) release("player 2", in.buttons2, m); wasLet = let;
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.6.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.6.1\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {

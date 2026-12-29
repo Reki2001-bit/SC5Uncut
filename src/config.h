@@ -1,7 +1,7 @@
 #include <algorithm>
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
-"// SPLINTER CELL: CONVICTION - UNCUT v1.6.0\r\n"
+"// SPLINTER CELL: CONVICTION - UNCUT v1.6.1\r\n"
 "// Change a value, save this file, then press F5 in the game. Delete this file to get the defaults back.\r\n"
 "\r\n"
 "[Keyboard] // A-Z, 0-9, F1-F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5, or NONE\r\n"
