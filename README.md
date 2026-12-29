@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.6.1**
+Current version: **v1.7.0**
 
 ## H2H Real Comparison
 
@@ -43,6 +43,13 @@ The following comparison shows the original game behavior alongside the restored
 - A guard thrown forward **breaks the door** he hits, like the game's own human shield bash. This works for closed wooden and glass doors. Metal, locked and open doors stay as they are, and so do some single doors that the game builds differently.
 - Needs your own copy of the **May 29, 2009 E3 prototype** and a [one-time setup](#optional-interrogation-throws). Without it, you can still interrogate and release.
 
+### Holding Guards Out of Windows
+- Interrogate a guard, face a window and press **F** (**Y** on a controller): Sam pushes him out over the sill and holds him there, like Kobin in the museum.
+- It also works at **low walls**, wherever a guard you are holding leans back over one.
+- While he hangs outside, press the throw key to **drop** him. Otherwise Sam pulls him back in after a few seconds and you keep holding him.
+- A fall of 4 metres or more kills him; change that with `DeadlyFallHeight`. After a short fall he gets up again. This is only for drops, not for throws.
+- The moves are the game's own, so this needs no setup. Not every window is recognized.
+
 ### Force Throw
 - Throw your human shield clear without smashing their head into a nearby wall, so no more unwanted contextual hits.
 - Keyboard: a single key press. Controller: hold LB and press melee (B).
@@ -77,7 +84,7 @@ The following comparison shows the original game behavior alongside the restored
 - Reloads itself after checkpoints and level changes (or press **F5**).
 
 ### Split Screen (with FusionFix)
-- Player 2 can interrogate, release, throw, drag and carry too, with the controller buttons and prompts on their own half of the screen.
+- Player 2 can interrogate, release, throw, hold guards out of windows, drag and carry too, with the controller buttons and prompts on their own half of the screen.
 - Both of you can carry a body on the shoulder at the same time, each your own.
 - Whose controller is whose follows FusionFix's own settings for player 1's and player 2's gamepad, in its new `.cfg` file or its older `.ini`. Restart the game after changing them.
 - **Linux:** the FusionFix release from October 4, 2026 crashed the game in our tests with split screen on ("General protection fault"). [FusionFix has fixed this since](https://github.com/ThirteenAG/WidescreenFixesPack/issues/2363): use a newer build. Uncut was tested with the developer build from December 28, 2026.
@@ -164,6 +171,8 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | Throw target backward | X | X |
 | Throw target forward / left / back / right | W / A / S / D + X | Left stick + X |
 | Far throw | X twice | X twice |
+| Hold target out of a window / over a low wall | F | Y |
+| Drop him while he hangs outside | X | X |
 | Force Throw (holding a human shield) | X | LB + B |
 | Show controls | F1 | Hold Back |
 | God Mode | F6 | |
@@ -185,6 +194,7 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | `ButtonIconStyle` | `COLOR` or `BW` controller icons on the controls screen |
 | `StartWithGodMode`, `StartWithInvincible`, `StartWithInvisible`, `StartWithTakedownCamera` | `1` turns the feature on at startup |
 | `InterrogateReach` | How close a guard must be to be interrogated (100 = 1 metre) |
+| `DeadlyFallHeight` | A guard you drop dies if he falls this many metres or more; `0` = never |
 | `FarThrowSpeed`, `FarThrowUpSpeed` | Speed of the far throw, forward and up, in metres per second |
 | `FarThrowLimpSeconds` | How long he stays limp after a far throw |
 | `ThrowsBreakDoors` | `0` keeps doors whole when you throw a guard at them |
@@ -236,6 +246,8 @@ The plugin works by:
 - Flipping the game's own flags, such as `m_bEnableH2HReal` at offset `+0xA28` (bit `2`).
 - Using the game's own `InterrogateDropState` to release an interrogation target.
 - Throwing an interrogation target by pointing that release move to a pair of throw animations for the length of one throw.
+- Holding a guard out of a window by pointing the game's hits during an interrogation to its window move for that moment, and keeping Sam's left arm still at low walls by changing the loaded animation in memory.
+- Dropping him by starting the release move with its limp moment at the beginning. A deadly fall uses the game's own damage function.
 - Breaking a door by calling the function the game itself uses when Sam bashes a human shield through one.
 - Patching one byte of game code in memory while a Force Throw is active.
 - Dragging bodies by setting the speed of one of their physics parts so it follows Sam's hand.
@@ -310,6 +322,7 @@ This project does not include or distribute any original Ubisoft game assets.
 - **Pickups and throws playing twice:** it only happened in run mode, so Sam had to be made to walk without touching the player's input.
 - **Interrogation throws:** the real ones were still in the E3 prototype.
 - **Breaking doors:** the game's own human shield bash would lead to the function that breaks them.
+- **Low walls:** guards bend back when Sam holds them at a low wall, so the game already knows where one is. That made holding them over any low wall possible, not just out of windows.
 
 ### Claude AI
 

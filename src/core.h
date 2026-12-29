@@ -218,12 +218,12 @@ static int flagNear(float reach, u32 me = 0) {
     }
     return (int)mine.size();
 }
-static void release(const char *by, unsigned buttons, u32 m = 0) {
+static void release(const char *by, unsigned buttons, u32 m = 0, bool any = false) {      // any = also out of another state than walking
     if (rd8(DEFAULT_STATE_FUNC) != 0x8D || rd8(DEFAULT_STATE_FUNC + 1) != 0x41 || rd8(DEFAULT_STATE_FUNC + 2) != 0x2C) {
         logLine("release: game code differs"); return;
     }
     bool there = m || samValid(); if (!m) m = sm;
-    if (there && samState(m) == "InterrogateWalkState" && ids.count("interrogatedropstate")) {
+    if (there && (any || samState(m) == "InterrogateWalkState") && ids.count("interrogatedropstate")) {
         u32 old = rd32(m + 0x2C);
         wr32(m + 0x2C, ids["interrogatedropstate"]);
         callThis(DEFAULT_STATE_FUNC, m);

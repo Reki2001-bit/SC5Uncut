@@ -89,7 +89,7 @@ int main() {
     assert(run() == "[V] RELEASE");
     {   // the interrogation throw: its prompt, one press = one throw, the direction from the keys held or the stick
         assert(flagged == G1); flt(G1+0x94, 200); flt(G2+0x94, 20); run(); assert(flagged == G2);        // the game took the other one
-        flt(G1+0x94, 100); flt(G2+0x94, 200); flagged = G1; run(); assert(flagged == G1); interCan = true; assert(run() == "[V] RELEASE\n[X][X] FAR THROW\n[X] THROW"); int k = cfg.throwKey.key;
+        flt(G1+0x94, 100); flt(G2+0x94, 200); flagged = G1; run(); assert(flagged == G1); interCan = true; assert(run() == "[V] RELEASE\n[X] OR [X][X] THROW / FAR THROW"); int k = cfg.throwKey.key;
         in.key[k] = true; run(); assert(interAsk == 0); run(310); assert(interAsk == 9 && !interFar); interAsk = 0; run(); assert(interAsk == 0); in.key[k] = false; run();
         auto twice = [&](int gap) { in.key[k] = true; run(); in.key[k] = false; run(gap); in.key[k] = true; run(); in.key[k] = false; run(); };
         twice(150); assert(interAsk == 1 && interFar); interAsk = 0; interFar = false; run(1000); assert(interAsk == 0);        // twice = far, and only that
@@ -100,6 +100,11 @@ int main() {
         in.ly = 30000; in.buttons = 0x4000; run(); assert(interAsk == 1); interAsk = 0; in.ly = 0; in.buttons = 0; run(500); in.lx = -30000; in.buttons = 0x4000; run(); assert(interAsk == 7); interAsk = 0; in.lx = 0; in.buttons = 0; run();
         in.buttons = 0x4100; run(); assert(interAsk == 0); in.buttons = 0; run();
         interCan = false; in.key[k] = true; run(); assert(interAsk == 0); in.key[k] = false; assert(run() == "[V] RELEASE");
+    }
+    {   // the window: the prompt in front of one, X drops him only while he is outside, and nothing lets go of him meanwhile
+        size_t n = calls.size(); winState[0] = 1; assert(run() == "[V] RELEASE\n[F] HOLD OUT WINDOW"); winWall[0] = true; assert(run() == "[V] RELEASE\n[F] HOLD OVER WALL"); winWall[0] = false; tap('F'); assert(winAsk[0]); winAsk[0] = false;
+        { size_t k = sent.size(); winMelee[0] = true; run(); assert(sent.size() == k + 1 && sent[k].first == 'C' && sent[k].second); run(90); run(); assert(sent.size() == k + 2 && !sent[k + 1].second); run(500); assert(sent.size() == k + 2); winMelee[0] = false; run(); sent.resize(k); } tap('X'); assert(!winDrop[0]); winState[0] = 2; assert(run() == ""); tap('X'); assert(!winDrop[0]); tap('V'); assert(calls.size() == n);
+        winState[0] = 3; assert(run() == "[X] DROP"); tap('X'); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0x4000; run(); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0; run(); winState[0] = 0; in.key['W'] = true; run(); in.key['W'] = false; assert(run() == "[V] RELEASE");
     }
     tap('V'); assert(calls.size() == 1 && calls[0] == 2 && rd32(SM+0x2C) == 0 && grabOn && rd32(G1+0xA54) == 0x02000020);
     put(SM+0x30, 0x3050000);
@@ -125,17 +130,19 @@ int main() {
     put(SM+0x30, 0x3050000);
     // hotkeys
     assert(tap(0x75).find("GOD MODE") == std::string::npos && (rd32(S+0x680) & 1) && helpText().find("GOD MODE: ON") != std::string::npos);
+    assert(noticeText() == "GOD MODE ON"); run(2600); assert(noticeText().empty());
+    tap(0x75); assert(noticeText() == "GOD MODE OFF"); run(2600); assert(noticeText().empty()); tap(0x75); assert(noticeText() == "GOD MODE ON" && (rd32(S+0x680) & 1));
     put(S+0x680, 0); put(S+0xA28, 0); put(S, 0);    // checkpoint: old Sam gone
     run(6000); put(S, SAM_VT); run(6000);
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.6.1") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.7.0") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.6.1") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.6.1") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.6.1") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.6.1") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.0") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.7.0") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.7.0") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.0") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
@@ -215,7 +222,7 @@ int main() {
             in.buttons2 = 0x208; run(); assert(grabOn2 && !grabOn && !press2 && (rd32(G1+0xA54) & 0x20) && grabMan2 == G1); in.buttons2 = 0; run(60); assert(press2); run(100); assert(!press2 && (int)sent.size() == k0);
             run(1000); run(); assert(!grabOn2 && rd32(G1+0xA54) == a1);                                                         // nobody grabbed: taken back
             in.buttons2 = 0x208; run(); in.buttons2 = 0; run(60); put(TM+0x30, 0x3150000); run(100); assert(flagged2 == G1 && !flagged && secondText() == "{A} RELEASE");
-            interCan = true; assert(secondText() == "{A} RELEASE\n{X}{X} FAR THROW\n{X} THROW"); interAsk = interAsk2 = 0;
+            interCan = true; assert(secondText() == "{A} RELEASE\n{X} OR {X}{X} THROW / FAR THROW"); interAsk = interAsk2 = 0;
             in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(310); assert(interAsk2 == 9 && !interFar2 && !interAsk); interAsk2 = 0;
             in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(150); in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(); assert(interAsk2 == 1 && interFar2 && !interFar && !interAsk); interAsk2 = 0; interFar2 = false; run(1000);
             in.lx2 = 30000; in.buttons2 = 0x4000; run(); assert(interAsk2 == 3); in.lx2 = 0; in.buttons2 = 0; interAsk2 = 0; run(500); interCan = false;

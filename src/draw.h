@@ -1,5 +1,5 @@
 // Draws g_hud.text on every finished frame.
-struct Hud { char text[640]; int y, x, size, mono; };
+struct Hud { char text[640]; int y, x, size, mono; char note[160]; };
 static Hud g_hud = { "", 94, 50, 0, 0 };
 static CRITICAL_SECTION g_lock;
 static volatile bool g_drawing = false;
@@ -97,11 +97,11 @@ static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
     g_drawing = true;
     char text[640];
     EnterCriticalSection(&g_lock);
-    memcpy(text, g_hud.text, sizeof text);
+    char note[160]; memcpy(text, g_hud.text, sizeof text); memcpy(note, g_hud.note, sizeof note);
     int hudX = g_hud.x, hudY = g_hud.y, hudSize = g_hud.size, hudMono = g_hud.mono;
     LeaveCriticalSection(&g_lock);
     text[sizeof text - 1] = 0;
-    if (tipShows(text)) text[0] = 0;
+    if (!text[0] || tipShows(text)) strcpy(text, note);        // a prompt is the game's business: the mod draws its message, if there is one
     DWORD now = GetTickCount();
 
     int alpha = 255;

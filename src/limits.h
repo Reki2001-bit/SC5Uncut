@@ -78,6 +78,6 @@ static void limitsFor() {
     }
 }
 static void limitsFrame() { if (l_ready) for (int p = 0; p < 2; p++) { As as(p); limitsFor(); } }
-static void (*l_before)() = NULL; static void (*volatile doorFrame)() = NULL, (*volatile moveFrame)() = NULL;      // doors.h
-static void l_each() { if (l_before) l_before(); limitsFrame(); if (doorFrame) doorFrame(); if (moveFrame) moveFrame(); }
+static void (*l_before)() = NULL; static void (*volatile doorFrame)() = NULL, (*volatile moveFrame)() = NULL, (*volatile windowFrame)() = NULL;      // doors.h
+static void l_each() { if (l_before) l_before(); limitsFrame(); if (doorFrame) doorFrame(); if (moveFrame) moveFrame(); if (windowFrame) windowFrame(); }
 static void limitsHook() { void (*now)() = g_eachFrame; if (now && now != l_each) { l_before = now; g_eachFrame = l_each; note("limits: running with the game's own updates"); } }

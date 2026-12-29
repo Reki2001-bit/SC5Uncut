@@ -4,7 +4,7 @@ typedef DWORD (WINAPI *PadRead)(DWORD, PadState *);
 static PadRead p_real[8]; static volatile long p_reads[8]; static int p_hooks = 0; static volatile int p_pad = -1;
 static DWORD padAdd(int k, DWORD who, PadState *s) {
     DWORD r = p_real[k](who, s);
-    if (r == 0 && s && (int)who == p_pad) { InterlockedIncrement(&p_reads[k]); if (press2 && GetTickCount() - grabAt2 < 260) { s->buttons |= 0x2000; s->packet ^= 0x40000000; } }      // a new number, or the game may think nothing changed
+    if (r == 0 && s && (int)who == p_pad) { InterlockedIncrement(&p_reads[k]); if ((press2 && GetTickCount() - grabAt2 < 260) || (winDown2 && GetTickCount() - winDownAt[1] < 260)) { s->buttons |= 0x2000; s->packet ^= 0x40000000; } }      // a new number, or the game may think nothing changed
     return r;
 }
 template <int K> static DWORD WINAPI padHook(DWORD who, PadState *s) { return padAdd(K, who, s); }

@@ -30,7 +30,7 @@ static std::wstring iconFor(const char *t) {
         std::string k(t + 1, e);
         if (k == "MOUSE4" || k == "MOUSE5") out += std::string("<img src='") + (k == "MOUSE4" ? "MOUSE_SIDEBACK" : "MOUSE_SIDEFORWARD") + "' width='36' height='36' vspace='-8'>";
         else out += "<font color='#D00000'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
-        t = e + 1;
+        t = e + 1; if (!strncmp(t, " OR [", 5)) { out += " OR "; t += 4; }
     }
     bool plus = false;
     while (*t == '{') {
@@ -38,14 +38,14 @@ static std::wstring iconFor(const char *t) {
         auto it = joy.find(std::string(t + 1, e)); if (it == joy.end()) break;
         if (plus) out += "+";
         out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
-        t = e + 1; plus = *t == '+'; if (plus) t++;
+        t = e + 1; plus = *t == '+'; if (plus) t++; else if (!strncmp(t, " OR {", 5)) { out += " OR "; t += 4; }
     }
     if (!out.empty()) out = hold + out;
     return std::wstring(out.begin(), out.end());
 }
 
 // Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
-static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"FAR THROW", L"THROW"};
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"THROW / FAR THROW", L"THROW", L"HOLD OUT WINDOW", L"DROP", L"HOLD OVER WALL"};
 static int tipOne(const std::string &l) {
     size_t k = l.compare(0, 5, "HOLD ") ? 0 : 5; if (l.size() <= k || (l[k] != '[' && l[k] != '{')) return 0;
     for (int i = 1; i < (int)(sizeof WORDS / sizeof *WORDS); i++) {
@@ -54,12 +54,12 @@ static int tipOne(const std::string &l) {
     }
     return 0;
 }
-// one to three lines of keys and words; anything else (the help, messages) is drawn by the mod itself
+// one to four lines of keys and words; anything else (the help, messages) is drawn by the mod itself
 static int tipFor(const char *text, int line = 0, std::string *own = NULL) {
     std::string l = text; int word = 0, n = 0;
     for (size_t from = 0; from != std::string::npos; n++) {
         size_t cut = l.find('\n', from); std::string one = l.substr(from, cut == std::string::npos ? cut : cut - from); int w = tipOne(one);
-        if (!w || n > 2) return 0;
+        if (!w || n > 3) return 0;
         if (n == line) { word = w; if (own) *own = one; }
         from = cut == std::string::npos ? cut : cut + 1;
     }
@@ -75,10 +75,10 @@ static int slotNamed(u32 panel, const char *want) {
     }
     return -1;
 }
-// The second and third line have slots of their own (D-pad right and up), above the first.
+// The second to fourth line have slots of their own (D-pad right, up and down), above the first.
 struct Line { const char *name; int slot; bool shown, owns; std::wstring icon, text; };
-static Line g_lines[2] = {{"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}};
-static Line g_second[3] = {{"HudDPadLeftButton", -1}, {"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}}; static u32 g_panel2 = 0; static char g_text2[240] = "";      // player 2 in split screen; the text is under g_lock
+static Line g_lines[3] = {{"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}, {"HudDPadDownButton", -1}};
+static Line g_second[4] = {{"HudDPadLeftButton", -1}, {"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}, {"HudDPadDownButton", -1}}; static u32 g_panel2 = 0; static char g_text2[240] = "";      // player 2 in split screen; the text is under g_lock
 static Line *lineAt(void *panel, int slot) { if (!g_inside && g_panel2 && (u32)(uintptr_t)panel == g_panel2 && slot >= 0) for (auto &l : g_second) if (l.slot == slot) return &l; if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
 static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
     if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
@@ -115,7 +115,7 @@ static void showLine(u32 panel, const char *now, Line &l, int index, int number)
         g_inside = false;
     } while (0);
 }
-static void showLines(u32 panel, const char *now) { for (int i = 0; i < 2; i++) showLine(panel, now, g_lines[i], i + 1, i); }
+static void showLines(u32 panel, const char *now) { for (int i = 0; i < 3; i++) showLine(panel, now, g_lines[i], i + 1, i); }
 // Split screen: each player has a panel of their own, and both are updated all the time. (Loading a level also brings a new panel, but the old one stops.)
 static u32 g_ownTurns = 0, g_splitSam = 0, g_otherAt = 0;
 static void otherPanel(u32 panel) {
@@ -126,7 +126,7 @@ static void otherPanel(u32 panel) {
     g_otherAt = GetTickCount(); g_splitSam = sam; if (!g_split) { g_split = true; logLine("split screen: two players"); }
     if (panel != g_panel2) { for (auto &l : g_second) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; } g_panel2 = panel; }
     char now[sizeof g_text2]; EnterCriticalSection(&g_lock); memcpy(now, g_text2, sizeof now); LeaveCriticalSection(&g_lock);
-    static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); for (int i = 0; i < 3; i++) showLine(panel, now, g_second[i], i, 2 + i); memcpy(g_icon, keep, sizeof keep);
+    static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); for (int i = 0; i < 4; i++) showLine(panel, now, g_second[i], i, 3 + i); memcpy(g_icon, keep, sizeof keep);
 }
 static void ownPanel() {
     g_ownTurns++;

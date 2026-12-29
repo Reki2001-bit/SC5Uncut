@@ -1,13 +1,14 @@
 #include <algorithm>
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
-"// SPLINTER CELL: CONVICTION - UNCUT v1.6.1\r\n"
+"// SPLINTER CELL: CONVICTION - UNCUT v1.7.0\r\n"
 "// Change a value, save this file, then press F5 in the game. Delete this file to get the defaults back.\r\n"
 "\r\n"
 "[Keyboard] // A-Z, 0-9, F1-F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5, or NONE\r\n"
 "InterrogateKey=V               // Grab the guard in front of Sam to interrogate him\r\n"
 "ReleaseGuardKey=V              // Let go of the guard you are interrogating\r\n"
 "ThrowGuardKey=X                // Throw the guard you hold. While interrogating: press twice for a far throw\r\n"
+"HoldOutWindowKey=F             // Hold the guard you are interrogating out of a window or over a low wall\r\n"
 "DragBodyKey=G                  // Tap: drag a body or let go. Hold: carry it. Tap while carrying: put it down\r\n"
 "ThrowBodyKey=C                 // Throw the body you carry\r\n"
 "GameMeleeKey=C                 // Your melee key in the game's own controls. Change it here if you changed it there\r\n"
@@ -23,6 +24,7 @@ static const char *DEFAULT_INI =
 "InterrogateButton=RB+RIGHT     // Grab the guard in front of Sam to interrogate him\r\n"
 "ReleaseGuardButton=A           // Let go of the guard you are interrogating\r\n"
 "ThrowGuardHoldButton=LB        // Hold this and press B to throw a human shield\r\n"
+"HoldOutWindowButton=Y          // Hold the guard you are interrogating out of a window or over a low wall\r\n"
 "DragBodyButton=RB+LEFT         // Tap: drag a body or let go. Hold: carry it\r\n"
 "ThrowBodyButton=B              // Throw the body you carry\r\n"
 "ShowControlsButton=BACK        // Hold for a second to show the mod's keys\r\n"
@@ -40,6 +42,7 @@ static const char *DEFAULT_INI =
 "\r\n"
 "[Guards]\r\n"
 "InterrogateReach=300           // How close a guard must be to interrogate him. 100 = 1 metre\r\n"
+"DeadlyFallHeight=4            // A guard you drop out of a window or over a wall dies if he falls this many metres or more, 1 to 50, 0 = never\r\n"
 "FarThrowSpeed=8                // Far throw: forward speed in metres per second, 1 to 25\r\n"
 "FarThrowUpSpeed=4.5            // Far throw: upward speed in metres per second, 0 to 15\r\n"
 "FarThrowLimpSeconds=3          // Far throw: how long he stays limp, 0.5 to 15 seconds\r\n"
@@ -81,14 +84,14 @@ static const char *const OLD_NAMES[][2] = {
 struct Bind { std::string name; int key; };                 // key 0 = none
 struct Combo { std::vector<std::string> names; unsigned mask; };
 struct Config {
-    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, carryThrow;
-    Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, carryThrow, window;
+    Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad, windowPad;
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons;
     bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
     bool breakDoors;
-    float reach, farThrow, farUp, farLimp; 
+    float reach, deadly, farThrow, farUp, farLimp; 
 };
 static Config cfg;
 
@@ -220,7 +223,8 @@ static void loadConfig(const std::string &userText) {
     cfg.interrogate = key("INTERROGATEKEY"); cfg.interrogatePad = pad("INTERROGATEBUTTON"); cfg.helpPad = pad("SHOWCONTROLSBUTTON");
     cfg.release = key("RELEASEGUARDKEY");         cfg.releasePad = pad("RELEASEGUARDBUTTON");
     cfg.throwKey = key("THROWGUARDKEY"); cfg.melee = key("GAMEMELEEKEY");          cfg.throwPad = pad("THROWGUARDHOLDBUTTON");
-    cfg.reload = key("RELOADSETTINGSKEY");           cfg.help = key("SHOWCONTROLSKEY");
+   
+    cfg.window = key("HOLDOUTWINDOWKEY"); cfg.windowPad = pad("HOLDOUTWINDOWBUTTON"); cfg.reload = key("RELOADSETTINGSKEY");           cfg.help = key("SHOWCONTROLSKEY");
     cfg.god = key("GODMODEKEY"); cfg.invisible = key("INVISIBLEKEY"); cfg.h2h = key("TAKEDOWNCAMERAKEY");
     cfg.h2hOn = num("STARTWITHTAKEDOWNCAMERA") != 0;       cfg.godOn = num("STARTWITHGODMODE") != 0;
     cfg.invincibleOn = num("STARTWITHINVINCIBLE") != 0; cfg.invisibleOn = num("STARTWITHINVISIBLE") != 0;
@@ -232,7 +236,7 @@ static void loadConfig(const std::string &userText) {
     cfg.dragLiving = num("DRAGLIVINGGUARDS") != 0; cfg.dragCrouched = num("DRAGONLYWHILECROUCHED") != 0; cfg.bodyCarry = num("CARRYBODIES") != 0;
     auto range = [&](const char *k, float lo, float hi) { float v = num(k); return !(v >= lo) ? lo : v > hi ? hi : v; };
     cfg.breakDoors = num("THROWSBREAKDOORS") != 0;
-    cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15); cfg.farLimp = range("FARTHROWLIMPSECONDS", 0.5f, 15);
+    cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15); cfg.farLimp = range("FARTHROWLIMPSECONDS", 0.5f, 15);
     cfg.carryThrow = key("THROWBODYKEY"); cfg.carryThrowPad = pad("THROWBODYBUTTON");
     float hold = num("CARRYHOLDSECONDS"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;

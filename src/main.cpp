@@ -255,6 +255,7 @@ static void tellSecond(const std::string &text);        // tips.h
 static void publish(const std::string &text) {
     EnterCriticalSection(&g_lock);
     snprintf(g_hud.text, sizeof g_hud.text, "%s", text.c_str());
+    snprintf(g_hud.note, sizeof g_hud.note, "%s", noticeText().c_str());
     g_hud.mono = cfg.monoButtons;
     LeaveCriticalSection(&g_lock); tellSecond(secondText());
 }
@@ -277,7 +278,7 @@ static void pump() {
 
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.6.1 started ---");
+    logLine("--- conviction_uncut v1.7.0 started ---");
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early

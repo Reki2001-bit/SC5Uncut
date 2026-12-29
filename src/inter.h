@@ -106,17 +106,19 @@ static void i_throw(int way, const Who &w) {
     int back = 0; for (size_t i = 0; i < done.size(); i++) { Slot &d = done[i]; if (!slotOk(d, d.id, d.ref)) continue; for (auto &s : i_slots) if (s.at == d.at) { wr32(d.at + 8, s.ref); wr32(d.at, s.id); count(d.ref, -1); back++; } }
     note("throw: over after %.2f s%s, %d of %u slots put back", n / 1000.f, dropped ? "" : ", THE RELEASE DID NOT START", back, (u32)done.size());
 }
-static void lookNow() { EnterCriticalSection(i_moves()); i_look(); LeaveCriticalSection(i_moves()); }
+#include "window.h"
+static void lookNow(bool fresh) { EnterCriticalSection(i_moves()); i_look(); h_times(); if (fresh && !h_busy[0] && !h_busy[1]) h_back(); if (!h_held) h_look(); LeaveCriticalSection(i_moves()); }
 static void interRun(bool two) {
-    u32 who = 0, at = 0, seen = two ? grabAt2 : grabAt, of = 0; bool walked = false; volatile int &wish = two ? interAsk2 : interAsk;
+    u32 who = 0, at = 0, seen = two ? grabAt2 : grabAt, of = 0; bool walked = false; volatile int &wish = two ? interAsk2 : interAsk; WinRun win;
     if (!two) seen = 0;
     for (;; Sleep(15)) {
         Who w = whoIs(two); bool ok = w.valid(); u32 began = two ? grabAt2 : grabAt, man = two ? flagged2 : flagged;
         if (!two && ok && of != sam) { of = sam; EnterCriticalSection(i_lock()); i_sat.clear(); LeaveCriticalSection(i_lock()); }
         if (ok && (two ? grabOn2 : grabOn) && began != seen) { seen = began; try { i_grab(w); } catch (...) { note("grab: error"); } }
         if (ok && man && w.state() == "InterrogateDropState") satAdd(man);
+        try { h_step(win, w, ok); } catch (...) { note("window: error"); }
         int way = wish; if (!ok || w.state() != "InterrogateWalkState") { wish = 0; walked = false; if (!ok && two) Sleep(100); continue; }
-        if (who != w.me || GetTickCount() - at > 60000) { who = w.me; lookNow(); at = GetTickCount(); }      // once per level, then once a minute at most
+        if (who != w.me || GetTickCount() - at > 60000) { bool fresh = who != w.me; who = w.me; lookNow(fresh); at = GetTickCount(); }      // once per level, then once a minute at most
         if (!walked) { walked = true; b_find(); }                       // once per grab: parts of a level come and go
         if (way) { wish = 0; if (interCan) try { i_throw(way, w); } catch (...) { note("throw stopped: error"); } }
     }
