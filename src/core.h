@@ -241,5 +241,20 @@ static bool throwCodeOk() {
     return true;
 }
 
+// A hit while interrogating (BrutalizeEnemyState) copies "let go afterwards" from the game mode when it begins: set for Archer and Kestrel, clear for Sam. xor eax,[esi+124h] -> mov eax,[esi+124h] always clears it.
+static const u32 KEEP_ADDR = 0x00727F18;
+static bool keepCodeOk() {
+    static const int before[] = {0x8B, 0x80, 0xD4, 0x00, 0x00, 0x00}, rest[] = {0x86, 0x24, 0x01, 0x00, 0x00, 0x8B, 0xCE, 0x83, 0xE0, 0x01, 0x31, 0x86, 0x24, 0x01, 0x00, 0x00};
+    int first = rd8(KEEP_ADDR); if (first != 0x33 && first != 0x8B) return false;
+    for (int i = 0; i < 6; i++) if (rd8(KEEP_ADDR - 6 + i) != before[i]) return false;
+    for (int i = 0; i < 16; i++) if (rd8(KEEP_ADDR + 1 + i) != rest[i]) return false;
+    return true;
+}
+static void keepHolding() {
+    static int told = -1; bool ok = keepCodeOk(); int b = cfg.keepHold ? 0x8B : 0x33;
+    bool set = ok && (rd8(KEEP_ADDR) == b || patch8(KEEP_ADDR, b)); int now = !ok ? 0 : !set ? 1 : cfg.keepHold ? 2 : 3;
+    if (now != told) { told = now; logLine(now == 0 ? "holding on after a hit: different game code, not changed" : now == 1 ? "holding on after a hit: could not be changed" : now == 2 ? "holding on after a hit: ON" : "holding on after a hit: OFF"); }
+}
+
 #include "body.h"
 #include "screen.h"

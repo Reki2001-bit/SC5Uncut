@@ -61,25 +61,28 @@ static void i_look() {
     note("throw: %u slots (%d without a loaded animation), %d of 10 throw animations, searched in %lu ms: %s", (u32)v.size(), loose, have, GetTickCount() - t, interCan ? "ready" : "NOT POSSIBLE, only the normal release");
 }
 // The far throw: the moment the game itself lets him go limp (about 1.6 s into its release) he gets a push, and he stays limp for a while.
-struct Fly { u32 man; float fc, fs; Who w; };
+// The other throws: no push, he only stays limp longer, so he can fall down stairs.
+static const float THROW_LIMP = 5;                         // seconds, every throw while interrogating
+struct Fly { u32 man; float fc, fs; Who w; int way; };
 static DWORD WINAPI i_fly(LPVOID p) {
     Fly f = *(Fly *)p; delete (Fly *)p; const Who w = f.w; u32 t0 = GetTickCount(), me = w.me, rag = 0; volatile bool &isFar = w.two ? interFar2 : interFar, &holds = w.two ? dragging2 : dragging; volatile u32 &held = w.two ? heldRag2 : heldRag;
     volatile long &refused = w.two ? ::refused2 : ::refused, &refusedMode = w.two ? ::refusedMode2 : ::refusedMode; Drag &drag = w.two ? ::drag2 : ::drag; std::vector<u32> parts;      // his ragdoll may only be made when he first goes limp
     for (; GetTickCount() - t0 < 3000; Sleep(4)) { if (!w.valid() || rd32(f.man) != GUARD_VT) return 0; rag = rd32(f.man + G_RAGDOLL); if (rag && rd8(rag + R_MODE) == 3 && !(parts = bodyParts(f.man)).empty()) break; }
-    if (!isFar) return 0; isFar = false; if (parts.empty()) { note("far throw: he did not go limp, ragdoll %08X mode %d, %u parts, physics %d", rag, rag ? rd8(rag + R_MODE) : -1, (u32)bodyParts(f.man).size(), rd8(f.man + G_PHYSICS)); return 0; } if (holds) return 0;
+    const bool far_ = f.way == 1 && isFar; if (f.way == 1) isFar = false; const float limpFor = THROW_LIMP; const char *what = far_ ? "far throw" : f.way == 1 ? "forward throw" : f.way == 3 ? "right throw" : f.way == 7 ? "left throw" : "backward throw";
+    if (parts.empty()) { note("%s: he did not go limp, ragdoll %08X mode %d, %u parts, physics %d", what, rag, rag ? rd8(rag + R_MODE) : -1, (u32)bodyParts(f.man).size(), rd8(f.man + G_PHYSICS)); return 0; } if (holds) return 0;
     long before = refused; held = rag; u32 on = GetTickCount(), n = 0; V3 from = rdv(parts[0] + P_CENTER); float top = from.z; int physics = rd8(f.man + G_PHYSICS); const char *why = "time is up"; bool gone = false;
-    note("far throw: limp after %.2f s, hips %.2f m from the floor of the throw, physics %d, %.1f m/s ahead, %.1f up", (on - t0) / 1000.f, from.z - rdf(me + 0x9C) / 100 + .9f, physics, cfg.farThrow, cfg.farUp);
-    for (; (n = GetTickCount() - on) < cfg.farLimp * 1000; Sleep(4)) {
+    note("%s: limp after %.2f s, hips %.2f m from the floor of the throw, physics %d, push %.1f m/s ahead, %.1f up, for %.1f s", what, (on - t0) / 1000.f, from.z - rdf(me + 0x9C) / 100 + .9f, physics, far_ ? cfg.farThrow : 0.f, far_ ? cfg.farUp : 0.f, limpFor);
+    for (; (n = GetTickCount() - on) < limpFor * 1000; Sleep(4)) {
         if (!w.valid() || rd32(f.man) != GUARD_VT || rd32(f.man + G_RAGDOLL) != rag) { gone = true; why = "he is gone"; break; }
-        if (holds) { if (drag.owner == f.man && refused != before && !drag.landedMode) drag.landedMode = refusedMode ? (int)refusedMode : 2; note("far throw: Sam took a body after %.1f s", n / 1000.f); return 0; }
+        if (holds) { if (drag.owner == f.man && refused != before && !drag.landedMode) drag.landedMode = refusedMode ? (int)refusedMode : 2; note("%s: Sam took a body after %.1f s", what, n / 1000.f); return 0; }
         if (!guardAlive(f.man)) { why = "he died"; break; } if (w.state() == "PreInterrogateState") { why = "Sam grabs someone"; break; }
         std::vector<u32> now = bodyParts(f.man); if (now.empty()) { why = "no longer limp"; break; }
-        if (n < 120) for (u32 b : now) { wrv(b + P_LINEAR, {f.fc * cfg.farThrow, f.fs * cfg.farThrow, cfg.farUp}); wrv(b + P_ANGULAR, {0, 0, 0}); }
+        if (far_ && n < 120) for (u32 b : now) { wrv(b + P_LINEAR, {f.fc * cfg.farThrow, f.fs * cfg.farThrow, cfg.farUp}); wrv(b + P_ANGULAR, {0, 0, 0}); }
         V3 c = rdv(now[0] + P_CENTER); top = std::max(top, c.z); int walk = rd8(f.man + G_PHYSICS); if (refused != before && (walk == 1 || walk == 2)) wr8(f.man + G_PHYSICS, LIMP_PHYSICS);
         float left = rdf(f.man + G_REVERT), full = rdf(f.man + G_BLEND); if (left > 0 && full > 0 && full < 5) wrf(f.man + G_REVERT, full);      // the timer for getting up
     }
-    if (held == rag) held = 0; if (gone) { note("far throw: %s", why); return 0; }
-    V3 c = rdv(parts[0] + P_CENTER), d = sub(c, from); note("far throw: over after %.1f s (%s), %.1f m ahead, %.1f right, %+.1f m high, at most %+.1f; the game wanted him back %ld times", n / 1000.f, why, d.x * f.fc + d.y * f.fs, d.y * f.fc - d.x * f.fs, d.z, top - from.z, refused - before);
+    if (held == rag) held = 0; if (gone) { note("%s: %s", what, why); return 0; }
+    V3 c = rdv(parts[0] + P_CENTER), d = sub(c, from); note("%s: over after %.1f s (%s), %.1f m ahead, %.1f right, %+.1f m high, at most %+.1f; the game wanted him back %ld times", what, n / 1000.f, why, d.x * f.fc + d.y * f.fs, d.y * f.fc - d.x * f.fs, d.z, top - from.z, refused - before);
     if (refused != before && guardAlive(f.man)) setRagdoll(f.man, refusedMode ? (int)refusedMode : 2, 1);
     return 0;
 }
@@ -95,7 +98,7 @@ static void i_throw(int way, const Who &w) {
     for (auto &s : i_slots) { u32 to = s.man ? b : a, id = s.man ? f->man : f->sam; if (!count(to, 1)) continue; wr32(s.at + 8, to); wr32(s.at, id); done.push_back({s.at, id, to, s.man}); }
     float p[3] = {}, q[3] = {}; grab(me + 0x94, p, 12); float face = (rd32(me + 0xA4) & 0xFFFF) * 6.2831853f / 65536, fc = std::cos(face), fs = std::sin(face); u32 man = w.two ? flagged2 : flagged; if (man) grab(man + 0x94, q, 12);
     note("%sthrow %s: %u slots changed, guard %08X, %.2f m from Sam", w.two ? "player 2, " : "", f->name, (u32)done.size(), man, man ? std::hypot(p[0] - q[0], p[1] - q[1]) / 100 : -1);
-    if (man) satAdd(man); if (man && way == 1) CloseHandle(CreateThread(NULL, 0, i_fly, new Fly{man, fc, fs, w}, 0, NULL)); if (way == 1) b_arm(man, fc, fs, me); release("throw", 0, w.two ? w.m : 0);
+    if (man) satAdd(man); if (man) CloseHandle(CreateThread(NULL, 0, i_fly, new Fly{man, fc, fs, w, way}, 0, NULL)); if (way == 1) b_arm(man, fc, fs, me); release("throw", 0, w.two ? w.m : 0);
     u32 t = GetTickCount(), n = 0, told = 0; bool dropped = false; std::string last;
     for (; (n = GetTickCount() - t) < 7000; Sleep(10)) {       // the originals go back once Sam is through with it
         if (!w.valid()) break; std::string s = w.state();
@@ -109,13 +112,14 @@ static void i_throw(int way, const Who &w) {
 #include "window.h"
 static void lookNow(bool fresh) { EnterCriticalSection(i_moves()); i_look(); h_times(); if (fresh && !h_busy[0] && !h_busy[1]) h_back(); if (!h_held) h_look(); LeaveCriticalSection(i_moves()); }
 static void interRun(bool two) {
-    u32 who = 0, at = 0, seen = two ? grabAt2 : grabAt, of = 0; bool walked = false; volatile int &wish = two ? interAsk2 : interAsk; WinRun win;
+    u32 who = 0, at = 0, seen = two ? grabAt2 : grabAt, of = 0; bool walked = false; volatile int &wish = two ? interAsk2 : interAsk; WinRun win; std::string was;
     if (!two) seen = 0;
     for (;; Sleep(15)) {
         Who w = whoIs(two); bool ok = w.valid(); u32 began = two ? grabAt2 : grabAt, man = two ? flagged2 : flagged;
         if (!two && ok && of != sam) { of = sam; EnterCriticalSection(i_lock()); i_sat.clear(); LeaveCriticalSection(i_lock()); }
         if (ok && (two ? grabOn2 : grabOn) && began != seen) { seen = began; try { i_grab(w); } catch (...) { note("grab: error"); } }
         if (ok && man && w.state() == "InterrogateDropState") satAdd(man);
+        { std::string st = ok ? w.state() : ""; if (st != was) { if (was == "BrutalizeEnemyState" || was == "UseInterrogationObjectState") note("player %d: after the hit -> %s", two ? 2 : 1, st.c_str()); was = st; } }
         try { h_step(win, w, ok); } catch (...) { note("window: error"); }
         int way = wish; if (!ok || w.state() != "InterrogateWalkState") { wish = 0; walked = false; if (!ok && two) Sleep(100); continue; }
         if (who != w.me || GetTickCount() - at > 60000) { bool fresh = who != w.me; who = w.me; lookNow(fresh); at = GetTickCount(); }      // once per level, then once a minute at most

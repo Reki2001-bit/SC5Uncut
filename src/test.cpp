@@ -54,6 +54,8 @@ int main() {
     put(P+0x20, 3); put(P+0x24, 0x3400000); put(P+0x18, 0x3500000); put(P+0x3E, 0x680, 2); put(P+0x2C, 0);
     const unsigned char code[] = {0x33,0x01,0x83,0xE0,0x20,0x33,0x01};
     for (int i = 0; i < 7; i++) M[THROW_ADDR+i] = code[i];
+    const unsigned char keepCode[] = {0x8B,0x80,0xD4,0,0,0,0x33,0x86,0x24,1,0,0,0x8B,0xCE,0x83,0xE0,1,0x31,0x86,0x24,1,0,0};
+    for (int i = 0; i < 23; i++) M[KEEP_ADDR-6+i] = keepCode[i];
     M[DEFAULT_STATE_FUNC] = 0x8D; M[DEFAULT_STATE_FUNC+1] = 0x41; M[DEFAULT_STATE_FUNC+2] = 0x2C;
 
     loadConfig("");
@@ -62,6 +64,9 @@ int main() {
     auto tap = [&](int k) { in.key[k] = true; std::string s = run(); in.key[k] = false; run(); return s; };
 
     std::string t = run(); assert(t == "");
+    assert(rd8(KEEP_ADDR) == 0x8B);                                  // holding on after a hit: one byte, only with the setting and the right code
+    cfg.keepHold = false; run(); assert(rd8(KEEP_ADDR) == 0x33); cfg.keepHold = true;
+    M[KEEP_ADDR+5] = 9; run(); assert(rd8(KEEP_ADDR) == 0x33); M[KEEP_ADDR+5] = 0; run(); assert(rd8(KEEP_ADDR) == 0x8B);
     t = run(1900); assert(t == ""); t = run(200); assert(t.find("MOD MADE BY") == 0 && sam == 0);   // shows before any level
     NOW += 3000; run();
     assert(sam == S && guards.size() == 2); assert(rd32(S+0xA28) == 0);
@@ -137,12 +142,12 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.7.0") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.7.1") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.0") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.7.0") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.7.0") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.0") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.1") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.7.1") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.7.1") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.1") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
@@ -323,7 +328,7 @@ int main() {
     }
     in.key['W'] = true; run(); in.key['W'] = false;
     { std::string h = helpText(); assert(h.find("HOLD [G] / {RB}+{LEFT}  CARRY BODY") != std::string::npos && h.find("THROW CARRIED BODY") != std::string::npos); HAS = false; assert(helpText().find("CARRY") == std::string::npos); }
-    loadConfig("BreakDoors=0\n"); assert(!cfg.breakDoors); loadConfig(""); assert(cfg.breakDoors); loadConfig("FarThrow=99\nFarThrowUp=x\nFarThrowLimp=0\n"); assert(cfg.farThrow == 25 && cfg.farUp >= 0 && cfg.farLimp == .5f); loadConfig(""); assert(cfg.farThrow == 8 && cfg.farUp == 4.5f && cfg.farLimp == 3);
+    loadConfig("BreakDoors=0\n"); assert(!cfg.breakDoors); loadConfig(""); assert(cfg.breakDoors); loadConfig("FarThrow=99\nFarThrowUp=x\n"); assert(cfg.farThrow == 25 && cfg.farUp >= 0); loadConfig(""); assert(cfg.farThrow == 8 && cfg.farUp == 4.5f);
     loadConfig("CarryHold=9\nBodyCarry=0\nDragCrouched=1\nCarryThrow=V\nCarryThrowPad=Y\n"); assert(cfg.carryHold == 2 && !cfg.bodyCarry && cfg.dragCrouched && cfg.carryThrow.key == 'V' && cfg.carryThrowPad.mask == 0x8000);
     loadConfig(""); assert(cfg.carryHold == .5f && cfg.bodyCarry && !cfg.dragCrouched && cfg.carryThrow.key == 'C' && cfg.carryThrowPad.mask == 0x2000 && cfg.invisible.key == 0x76 && cfg.h2h.key == 0x77);
     { bool miss = false; std::string full = completeIni("Drag=H\nDragLiving=1\n", miss); assert(miss && full.find("CarryBodies=1") != std::string::npos && full.find("DragBodyKey=H") != std::string::npos && full.find("DragLivingGuards=1") != std::string::npos); }

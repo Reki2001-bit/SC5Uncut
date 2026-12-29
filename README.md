@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.7.0**
+Current version: **v1.7.1**
 
 ## H2H Real Comparison
 
@@ -36,10 +36,12 @@ The following comparison shows the original game behavior alongside the restored
 - Press **V** near an ordinary guard to grab him for interrogation, not just story targets. Your melee key still does normal takedowns; there is no mode to switch.
 - **Release** him while you're walking him around, instead of having to finish him.
 - A guard you let go sits on the floor. Press **V** to pick him up again.
+- **Archer and Kestrel** keep holding a guard after hitting him, like Sam. In the original game they let go after the first hit.
 
 ### Interrogation Throws
 - **Throw** the guard you are interrogating, with the throws of the E3 2009 prototype: forward, backward, left or right.
-- Press the throw key **twice** for a far throw. He flies several metres and stays limp for a moment, so mind the windows.
+- Press the throw key **twice** for a far throw. He flies several metres, so mind the windows.
+- Thrown guards stay limp for 5 seconds, so they can fall down stairs.
 - A guard thrown forward **breaks the door** he hits, like the game's own human shield bash. This works for closed wooden and glass doors. Metal, locked and open doors stay as they are, and so do some single doors that the game builds differently.
 - Needs your own copy of the **May 29, 2009 E3 prototype** and a [one-time setup](#optional-interrogation-throws). Without it, you can still interrogate and release.
 
@@ -196,7 +198,7 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | `InterrogateReach` | How close a guard must be to be interrogated (100 = 1 metre) |
 | `DeadlyFallHeight` | A guard you drop dies if he falls this many metres or more; `0` = never |
 | `FarThrowSpeed`, `FarThrowUpSpeed` | Speed of the far throw, forward and up, in metres per second |
-| `FarThrowLimpSeconds` | How long he stays limp after a far throw |
+| `KeepHoldingAfterHit` | `0` lets Archer and Kestrel let go after a hit, as in the original game |
 | `ThrowsBreakDoors` | `0` keeps doors whole when you throw a guard at them |
 | `DragBodies` | `0` turns body dragging off (needs a restart) |
 | `DragMaxDistance` | How far away a stuck body can be before Sam lets go, in metres |

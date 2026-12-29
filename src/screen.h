@@ -176,7 +176,7 @@ static void second(const Input &in) {                      // main thread, every
     bool let = pad(cfg.releasePad); if (let && !wasLet && winState[1] < 2) release("player 2", in.buttons2, m); wasLet = let;
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.7.0\n ";
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.7.1\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -339,6 +339,7 @@ static std::string step(const Input &raw) {
     if (winMelee[0] && !winDone && !grabKey && cfg.melee.key) { winDone = true; winDown = cfg.melee.key; winDownAt[0] = ticks(); sendKey(winDown, true); }
     if (winDown && ticks() - winDownAt[0] >= 80) { sendKey(winDown, false); winDown = 0; } if (!winMelee[0] && !winDown) winDone = false;
     second(in);
+    keepHolding();
     if (throwCodeOk()) {
         int b = forceAt || padHeld(in, cfg.throwPad) || (g_split && cfg.throwPad.mask && (in.buttons2 & cfg.throwPad.mask) == cfg.throwPad.mask) ? 0x8B : 0x33;
         if (rd8(THROW_ADDR) != b) patch8(THROW_ADDR, b);

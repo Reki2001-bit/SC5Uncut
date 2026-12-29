@@ -45,7 +45,7 @@ static const char *DEFAULT_INI =
 "DeadlyFallHeight=4            // A guard you drop out of a window or over a wall dies if he falls this many metres or more, 1 to 50, 0 = never\r\n"
 "FarThrowSpeed=8                // Far throw: forward speed in metres per second, 1 to 25\r\n"
 "FarThrowUpSpeed=4.5            // Far throw: upward speed in metres per second, 0 to 15\r\n"
-"FarThrowLimpSeconds=3          // Far throw: how long he stays limp, 0.5 to 15 seconds\r\n"
+"KeepHoldingAfterHit=1          // 1 = Archer and Kestrel keep holding a guard after hitting him, like Sam, 0 = they let go, as in the original game\r\n"
 "ThrowsBreakDoors=1             // 1 = guards thrown forward break wooden and glass doors, 0 = doors stay whole\r\n"
 "\r\n"
 "[Bodies]\r\n"
@@ -76,7 +76,7 @@ static const char *const OLD_NAMES[][2] = {
     {"RELEASEPAD", "RELEASEGUARDBUTTON"}, {"THROWPAD", "THROWGUARDHOLDBUTTON"}, {"DRAGPAD", "DRAGBODYBUTTON"}, {"CARRYTHROWPAD", "THROWBODYBUTTON"},
     {"HELPPAD", "SHOWCONTROLSBUTTON"}, {"SHOW", "SHOWPROMPTS"}, {"INTRO", "SHOWSTARTUPCREDIT"}, {"BUTTONSTYLE", "BUTTONICONSTYLE"},
     {"GODMODE", "STARTWITHGODMODE"}, {"INVINCIBLE", "STARTWITHINVINCIBLE"}, {"INVISIBLE", "STARTWITHINVISIBLE"}, {"H2HCAMERA", "STARTWITHTAKEDOWNCAMERA"},
-    {"REACH", "INTERROGATEREACH"}, {"FARTHROW", "FARTHROWSPEED"}, {"FARTHROWUP", "FARTHROWUPSPEED"}, {"FARTHROWLIMP", "FARTHROWLIMPSECONDS"},
+    {"REACH", "INTERROGATEREACH"}, {"FARTHROW", "FARTHROWSPEED"}, {"FARTHROWUP", "FARTHROWUPSPEED"},
     {"BREAKDOORS", "THROWSBREAKDOORS"}, {"BODYDRAG", "DRAGBODIES"}, {"DRAGDISTANCE", "DRAGMAXDISTANCE"}, {"BODYCARRY", "CARRYBODIES"},
     {"CARRYHOLD", "CARRYHOLDSECONDS"}, {"LIGHTSOUND", "LIGHTMARKSOUND"}, {"LIGHTVOLUME", "LIGHTMARKVOLUME"}, {"SCALE", "SHADOWRESOLUTION"},
     {"SOFTNESS", "SHADOWSOFTNESS"}, {"DRAGLIVING", "DRAGLIVINGGUARDS"}, {"DRAGCLIMB", "CLIMBWHILEDRAGGING"}, {"DRAGCROUCHED", "DRAGONLYWHILECROUCHED"},
@@ -91,7 +91,7 @@ struct Config {
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
     bool breakDoors;
-    float reach, deadly, farThrow, farUp, farLimp; 
+    bool keepHold = true; float reach, deadly, farThrow, farUp; 
 };
 static Config cfg;
 
@@ -235,8 +235,8 @@ static void loadConfig(const std::string &userText) {
     if (cfg.dragDistance > 20) cfg.dragDistance = 20;
     cfg.dragLiving = num("DRAGLIVINGGUARDS") != 0; cfg.dragCrouched = num("DRAGONLYWHILECROUCHED") != 0; cfg.bodyCarry = num("CARRYBODIES") != 0;
     auto range = [&](const char *k, float lo, float hi) { float v = num(k); return !(v >= lo) ? lo : v > hi ? hi : v; };
-    cfg.breakDoors = num("THROWSBREAKDOORS") != 0;
-    cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15); cfg.farLimp = range("FARTHROWLIMPSECONDS", 0.5f, 15);
+    cfg.breakDoors = num("THROWSBREAKDOORS") != 0; cfg.keepHold = num("KEEPHOLDINGAFTERHIT") != 0;
+    cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15);
     cfg.carryThrow = key("THROWBODYKEY"); cfg.carryThrowPad = pad("THROWBODYBUTTON");
     float hold = num("CARRYHOLDSECONDS"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;
