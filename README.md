@@ -2,11 +2,11 @@
 
 **More control over Sam in Tom Clancy's Splinter Cell: Conviction: restored cut content, marking and shooting lights, body dragging and carrying, guard interrogations and throws, sharper shadows and its own on-screen prompts.**
 
-This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards, release them or throw them through a door, adds a Force Throw for human shields, and lets Sam drag bodies out of sight or carry them on his shoulder. The plugin changes memory only. The one exception is optional: body carrying and the interrogation throws need extra animations, which scripts add to two of your game files (and can remove again).
+This single-player ASI plugin restores the hidden `H2H Real` camera from the May 29, 2009 E3 prototype, brings back marking and shooting lights with Mark & Execute, lets you interrogate ordinary guards, release them, take them as a human shield, throw them or kick them through a door, adds a Force Throw for human shields, and lets Sam drag bodies out of sight or carry them on his shoulder. The plugin changes memory only. The one exception is optional: body carrying, the interrogation throws and the kick need extra animations, which scripts add to two of your game files (and can remove again).
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.7.1**
+Current version: **v1.7.2**
 
 ## H2H Real Comparison
 
@@ -38,18 +38,34 @@ The following comparison shows the original game behavior alongside the restored
 - A guard you let go sits on the floor. Press **V** to pick him up again.
 - **Archer and Kestrel** keep holding a guard after hitting him, like Sam. In the original game they let go after the first hit.
 
+### Special Moves
+- Near a wall, a low wall or a door, press the melee key **twice** (**C C**, or **B B** on a controller) for a special move. One press is still a normal hit.
+- **Walls:** a kick, a face punch, a wall slam, a pillar slam and a knee slam. **Low walls:** the table, pool table, mixing desk and piano slams. **Doors:** the restroom door slam first, then the wall moves.
+- They take turns, and none repeats until all have played.
+- These are the game's own moves from its story interrogations, so this needs no setup.
+
+### From Interrogation to Human Shield and Back
+- While interrogating, hold **V** (**Y** on a controller, when no window or low wall is offered) to turn the guard into your human shield. The game itself does this in two co-op scenes.
+- With a human shield, hold **V** (**X** on a controller) to go back to interrogating him.
+- Works without setup. The [one-time setup for the kick](#optional-the-kick-and-the-way-back-from-the-human-shield) also adds the animation for the way back.
+
+### The Kick
+- Press the release key **twice** (**V V**, or **A A**): Sam lets go of the guard and kicks him away. At a wooden or glass door, he flies through it.
+- Needs a [one-time setup](#optional-the-kick-and-the-way-back-from-the-human-shield), but no other game.
+
 ### Interrogation Throws
 - **Throw** the guard you are interrogating, with the throws of the E3 2009 prototype: forward, backward, left or right.
 - Press the throw key **twice** for a far throw. He flies several metres, so mind the windows.
 - Thrown guards stay limp for 5 seconds, so they can fall down stairs.
-- A guard thrown forward **breaks the door** he hits, like the game's own human shield bash. This works for closed wooden and glass doors. Metal, locked and open doors stay as they are, and so do some single doors that the game builds differently.
+- A guard thrown forward **breaks the door** he hits, like the game's own human shield bash. This works for closed wooden doors, also locked ones, and for closed glass doors that are not locked. Metal and open doors stay as they are, and so do some single doors that the game builds differently.
+- Change how the regular forward throw flies while you play: **I** / **O** for less or more upward, **Shift + I** / **Shift + O** for less or more ahead. It is saved.
 - Needs your own copy of the **May 29, 2009 E3 prototype** and a [one-time setup](#optional-interrogation-throws). Without it, you can still interrogate and release.
 
 ### Holding Guards Out of Windows
 - Interrogate a guard, face a window and press **F** (**Y** on a controller): Sam pushes him out over the sill and holds him there, like Kobin in the museum.
 - It also works at **low walls**, wherever a guard you are holding leans back over one.
 - While he hangs outside, press the throw key to **drop** him. Otherwise Sam pulls him back in after a few seconds and you keep holding him.
-- A fall of 4 metres or more kills him; change that with `DeadlyFallHeight`. After a short fall he gets up again. This is only for drops, not for throws.
+- A fall of 7 metres or more kills him; change that in the game with **J** (lower) and **K** (higher), or with `DeadlyFallHeight`. After a short fall he gets up again. This is only for drops, not for throws.
 - The moves are the game's own, so this needs no setup. Not every window is recognized.
 
 ### Force Throw
@@ -79,7 +95,8 @@ The following comparison shows the original game behavior alongside the restored
 - Prompts for interrogating, releasing, throwing, dragging and Force Throw, shown with the game's own button prompts at the bottom left, in its own font and icons.
 - Prompts switch between keyboard keys and controller icons depending on what you used last.
 - The controls screen (**F1**, or hold **Back**) shows every key and what is switched on. It can show controller icons in color or in black and white.
-- Can be hidden for HUD-free play (`ShowPrompts=0`).
+- The keys in the mod's prompts are green, so you can tell them from the game's own red ones. Choose another color with `PromptKeyColor`.
+- Press **F12** to hide or show them, for HUD-free play or recording. It is saved (`ShowPrompts`). Steam takes a screenshot with F12 too; change either key if that bothers you.
 
 ### Convenience
 - Settings and key bindings in a simple `.ini` file.
@@ -115,11 +132,11 @@ The following comparison shows the original game behavior alongside the restored
 
 ### Optional extras: preparing the scripts
 
-The next three sections use small scripts that take what they need from your own copies of the games.
+The next four sections use small scripts that take what they need from your own copies of the games.
 
 1. Install [Python](https://www.python.org) 3.8 or newer and close the game.
-2. Copy the three `.py` files from the release zip (or from [`tools`](tools)) into Conviction's **main folder**, the one with the folders `data` and `src` in it.
-3. Put your copy of the other game into that folder too, as a folder of its own. **Don't mix its files with Conviction's.** Its name doesn't matter. If it's a disc image or an archive, unpack it first.
+2. Copy the `.py` files from the release zip (or from [`tools`](tools)) into Conviction's **main folder**, the one with the folders `data` and `src` in it.
+3. Put your copy of the other game, if the section asks for one, into that folder too, as a folder of its own. **Don't mix its files with Conviction's.** Its name doesn't matter. If it's a disc image or an archive, unpack it first.
 4. Double-click a script. It finds the games by itself, and the window stays open until you press Enter.
 
 You can delete the scripts and the other game's folder afterwards. If you prefer a terminal, each script also takes the folders as before; `--help` shows how.
@@ -131,7 +148,7 @@ The retail game still lists the prototype's sounds for marking objects, but thei
 1. [Prepare the scripts](#optional-extras-preparing-the-scripts). This one also needs [ffmpeg](https://ffmpeg.org) (on Windows you can put `ffmpeg.exe` next to the script).
 2. Put the prototype's folder into Conviction's main folder.
 3. Run `extract_e3_sounds.py`.
-4. Restart the game. Uncut finds the new `uncut_sounds` folder by itself. Change how loud it is with `LightVolume`.
+4. Restart the game. Uncut finds the new `uncut_sounds` folder by itself. Change how loud it is with `LightMarkVolume`.
 
 ### Optional: body carrying
 
@@ -158,7 +175,17 @@ Four of the five throws come from the **May 29, 2009 E3 prototype** (Xbox 360), 
 
 The script adds 10 animations to the same two `Animations.bundle` files as body carrying and checks that everything else in them is unchanged. To take them out again, run the script again and type `R` when it asks.
 
-You can use both scripts, in any order. Use the scripts of one version together: the `install_carry.py` from v1.4.0 removes the throws when you run it again. If Steam or Ubisoft Connect checks or repairs the game's files, run the scripts again.
+You can use all the scripts, in any order. Use the scripts of one version together: an older `install_carry.py` can remove what the newer scripts added when you run it again. If Steam or Ubisoft Connect checks or repairs the game's files, run the scripts again.
+
+### Optional: the kick and the way back from the human shield
+
+Both are made on your PC from animations that are already in your copy of Conviction. You don't need another game.
+
+1. [Prepare the scripts](#optional-extras-preparing-the-scripts), without step 3.
+2. Run `install_moves.py`. It needs `install_carry.py` and `install_throws.py` beside it, but you don't have to run those.
+3. Start the game, interrogate a guard, and the kick appears in the prompts.
+
+The script adds 4 animations to the same two `Animations.bundle` files and checks that everything else in them is unchanged. To take them out again, run the script again and type `R` when it asks.
 
 ### Controls
 
@@ -170,6 +197,10 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | While carrying: put down (standing) / let go (walking) | G | RB + D-pad Left |
 | While carrying: throw | C | B |
 | Release target | V | A |
+| Kick target away / through a door | V twice | A twice |
+| Interrogation: take as a human shield | V (hold) | Y |
+| Human shield: back to interrogation | V (hold) | X |
+| Special move near a wall, low wall or door | C twice | B twice |
 | Throw target backward | X | X |
 | Throw target forward / left / back / right | W / A / S / D + X | Left stick + X |
 | Far throw | X twice | X twice |
@@ -180,8 +211,12 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | God Mode | F6 | |
 | Invisibility | F7 | |
 | H2H Real camera | F8 | |
+| Deadly height for drops: lower / higher | J / K | |
+| Regular forward throw, upward: less / more | I / O | |
+| Regular forward throw, ahead: less / more | Shift + I / Shift + O | |
 | Shadow softness | F11 | |
 | Compare with the original shadow blur | F10 | |
+| Hide / show the mod's prompts | F12 | |
 | Reload mod | F5 | |
 
 ### Settings
@@ -191,12 +226,14 @@ You can use both scripts, in any order. Use the scripts of one version together:
 | Setting | What it does |
 |---|---|
 | `[Keyboard]`, `[Controller]` | Change any key or button. Set `GameMeleeKey` to your in-game melee key. |
-| `ShowPrompts` | `0` hides the mod's prompts |
+| `ShowPrompts` | `0` hides the mod's prompts, the same as pressing F12 |
 | `ShowStartupCredit` | `0` skips the credit and controls hint at the start |
+| `PromptKeyColor` | Color of the key in the mod's prompts, so they stand out from the game's red ones: a name like `GREEN` or `BLUE`, or a color code like `3CB043` |
 | `ButtonIconStyle` | `COLOR` or `BW` controller icons on the controls screen |
 | `StartWithGodMode`, `StartWithInvincible`, `StartWithInvisible`, `StartWithTakedownCamera` | `1` turns the feature on at startup |
 | `InterrogateReach` | How close a guard must be to be interrogated (100 = 1 metre) |
 | `DeadlyFallHeight` | A guard you drop dies if he falls this many metres or more; `0` = never |
+| `ForwardThrowUpSpeed`, `ForwardThrowAhead` | Only the regular forward throw: upward speed in metres per second, and speed ahead in percent of the game's own throw |
 | `FarThrowSpeed`, `FarThrowUpSpeed` | Speed of the far throw, forward and up, in metres per second |
 | `KeepHoldingAfterHit` | `0` lets Archer and Kestrel let go after a hit, as in the original game |
 | `ThrowsBreakDoors` | `0` keeps doors whole when you throw a guard at them |
@@ -249,6 +286,7 @@ The plugin works by:
 - Using the game's own `InterrogateDropState` to release an interrogation target.
 - Throwing an interrogation target by pointing that release move to a pair of throw animations for the length of one throw.
 - Holding a guard out of a window by pointing the game's hits during an interrogation to its window move for that moment, and keeping Sam's left arm still at low walls by changing the loaded animation in memory.
+- Playing special moves and the move into the human shield the same way, then starting the human shield with the steps the game uses in its co-op scenes.
 - Dropping him by starting the release move with its limp moment at the beginning. A deadly fall uses the game's own damage function.
 - Breaking a door by calling the function the game itself uses when Sam bashes a human shield through one.
 - Patching one byte of game code in memory while a Force Throw is active.
@@ -262,7 +300,7 @@ The plugin works by:
 - Putting its prompts into the game's own HUD, by hooking the functions that fill and fade its button prompts.
 - Drawing the credit and the controls screen through a Direct3D 9 hook using MinHook.
 
-The plugin also writes `conviction_uncut.log` next to the game's executable for basic debugging information.
+The plugin no longer writes a log. For debugging, build it with `WRITE_LOG` defined (see the top of `src/main.cpp`); it then writes `conviction_uncut.log` next to the game's executable.
 
 ### Building
 

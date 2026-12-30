@@ -24,13 +24,13 @@ static void *__cdecl hkIcon(int slot, void *result) {
 // "[G] DRAG BODY" or "{RB}+{LEFT} DRAG BODY" -> the way the game itself writes keys and buttons
 static std::wstring iconFor(const char *t) {
     static const std::map<std::string, int> joy = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
-    std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
+    char color[8]; snprintf(color, sizeof color, "%06X", (unsigned)cfg.keyColor & 0xFFFFFF); std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
     while (*t == '[') {                                      // more than one key = pressed one after the other
         const char *e = strchr(t, ']'); if (!e) return L"";
         std::string k(t + 1, e);
         if (k == "MOUSE4" || k == "MOUSE5") out += std::string("<img src='") + (k == "MOUSE4" ? "MOUSE_SIDEBACK" : "MOUSE_SIDEFORWARD") + "' width='36' height='36' vspace='-8'>";
-        else out += "<font color='#D00000'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
-        t = e + 1; if (!strncmp(t, " OR [", 5)) { out += " OR "; t += 4; }
+        else out += std::string("<font color='#") + color + "'>[" + (k == "CAPSLOCK" ? "CAPS LOCK" : k) + "]</font>";
+        t = e + 1; if (!strncmp(t, " OR [", 5)) { out += " OR "; t += 4; } else if (!strncmp(t, " / HOLD [", 9)) { out += " / HOLD "; t += 8; }
     }
     bool plus = false;
     while (*t == '{') {
@@ -38,14 +38,14 @@ static std::wstring iconFor(const char *t) {
         auto it = joy.find(std::string(t + 1, e)); if (it == joy.end()) break;
         if (plus) out += "+";
         out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
-        t = e + 1; plus = *t == '+'; if (plus) t++; else if (!strncmp(t, " OR {", 5)) { out += " OR "; t += 4; }
+        t = e + 1; plus = *t == '+'; if (plus) t++; else if (!strncmp(t, " OR {", 5)) { out += " OR "; t += 4; } else if (!strncmp(t, " / HOLD {", 9)) { out += " / HOLD "; t += 8; }
     }
     if (!out.empty()) out = hold + out;
     return std::wstring(out.begin(), out.end());
 }
 
 // Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
-static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"THROW / FAR THROW", L"THROW", L"HOLD OUT WINDOW", L"DROP", L"HOLD OVER WALL"};
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"THROW / FAR THROW", L"THROW", L"HOLD OUT WINDOW", L"DROP", L"HOLD OVER WALL", L"RELEASE / KICK THROUGH DOOR", L"INTERROGATE / SPECIAL MOVE", L"HUMAN SHIELD", L"RELEASE / KICK"};
 static int tipOne(const std::string &l) {
     size_t k = l.compare(0, 5, "HOLD ") ? 0 : 5; if (l.size() <= k || (l[k] != '[' && l[k] != '{')) return 0;
     for (int i = 1; i < (int)(sizeof WORDS / sizeof *WORDS); i++) {
@@ -144,7 +144,7 @@ extern "C" void __cdecl beforePanelUpdate(u32 panel) {
     }
     if (g_slot < 0) return;
     g_tipsAt = GetTickCount(); ownPanel();
-    char now[640]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
+    char now[1200]; EnterCriticalSection(&g_lock); memcpy(now, g_hud.text, sizeof now); LeaveCriticalSection(&g_lock); now[sizeof now - 1] = 0;
     { static wchar_t keep[400]; memcpy(keep, g_icon, sizeof keep); showLines(panel, now); memcpy(g_icon, keep, sizeof keep); }     // the first line compares its icon with this one
     int want = tipFor(now);
     u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + g_slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + g_slot * 4);

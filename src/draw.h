@@ -1,5 +1,5 @@
 // Draws g_hud.text on every finished frame.
-struct Hud { char text[640]; int y, x, size, mono; char note[160]; };
+struct Hud { char text[1200]; int y, x, size, mono; char note[160]; };
 static Hud g_hud = { "", 94, 50, 0, 0 };
 static CRITICAL_SECTION g_lock;
 static volatile bool g_drawing = false;
@@ -86,16 +86,16 @@ static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DText
 }
 
 static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
-    static char last[640] = "";            // what is on screen, or fading out
+    static char last[1200] = "";            // what is on screen, or fading out
     static DWORD lastSeen = 0, shownSince = 0;
     static IDirect3DTexture9 *tex = NULL;
     static IDirect3DDevice9 *texDev = NULL;
-    static char texText[640] = "";
+    static char texText[1200] = "";
     static int texPx = 0, texMono = 0, tw = 0, th = 0;
     const DWORD FADE_MS = 300;
 
     g_drawing = true;
-    char text[640];
+    char text[1200];
     EnterCriticalSection(&g_lock);
     char note[160]; memcpy(text, g_hud.text, sizeof text); memcpy(note, g_hud.note, sizeof note);
     int hudX = g_hud.x, hudY = g_hud.y, hudSize = g_hud.size, hudMono = g_hud.mono;

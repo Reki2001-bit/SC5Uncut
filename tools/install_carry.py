@@ -17,7 +17,7 @@ What it changes in Conviction:
   data/AnimationsBundle/Pc/OnDemand/Common/Animations.bundle  49 animations added
   src/system/uncut_carry.dat                                  new
 The two originals are kept beside the new files as Animations.bundle.uncut_backup.
---undo puts them back. The throws of install_throws.py, if you have them, stay in both cases.
+--undo puts them back. What install_throws.py and install_moves.py added, if you used them, stays in both cases.
 """
 import bisect, hashlib, math, os, struct, sys, traceback, zlib
 
@@ -1302,16 +1302,19 @@ OURS = ({k ^ WALK9 for k in WALKS} | {k ^ MARK for v in STEPS.values() for k in 
 
 # the interrogation throws, which install_throws.py adds to the same two files
 THROWS = {0x2EFCAE29, 0x6E4244C2, 0x320F68ED, 0x4570BC91, 0x7C3299B7, 0xCF77B914, 0x2EDABA00, 0x6E6450EB, 0xB98C3167, 0x329BB11E}
+# the kick and the way back from the human shield, which install_moves.py adds to them
+MOVES = {0x23F81C54, 0xF80B1465, 0x08CF5DE8, 0x0DA55882}
+OTHERS = THROWS | MOVES
 
 
 def original(path):
-    """(the bundle as it came with the game, whether the present file already has the carry moves, the throws in it)"""
+    """(the bundle as it came with the game, whether the present file already has the carry moves, what the other two scripts added)"""
     now = read(path)
     there = read_bundle(now)
-    throws = {k: there[k] for k in sorted(THROWS & set(there))}
+    throws = {k: there[k] for k in sorted(OTHERS & set(there))}
     changed = bool(OURS & set(there))
     if not changed:
-        return remove_from_bundle(now, THROWS) if throws else now, False, throws
+        return remove_from_bundle(now, OTHERS) if throws else now, False, throws
     if not os.path.isfile(path + BACKUP):
         raise Problem("The carry moves are already in this file, but its original is not beside it:\n  %s\n"
                       "Let Steam or Ubisoft Connect check Conviction's files, then try again." % path)
@@ -1319,7 +1322,7 @@ def original(path):
     inside_old = set(read_bundle(old))
     if OURS & inside_old:
         raise Problem("The kept original is not an original: " + path + BACKUP)
-    return remove_from_bundle(old, THROWS) if THROWS & inside_old else old, True, throws
+    return remove_from_bundle(old, OTHERS) if OTHERS & inside_old else old, True, throws
 
 
 def find_conviction(where):

@@ -55,6 +55,7 @@ int main() {
     const unsigned char code[] = {0x33,0x01,0x83,0xE0,0x20,0x33,0x01};
     for (int i = 0; i < 7; i++) M[THROW_ADDR+i] = code[i];
     const unsigned char keepCode[] = {0x8B,0x80,0xD4,0,0,0,0x33,0x86,0x24,1,0,0,0x8B,0xCE,0x83,0xE0,1,0x31,0x86,0x24,1,0,0};
+    M[KEEP_ADDR-8] = 0x06; M[KEEP_ADDR-7] = 0x00;
     for (int i = 0; i < 23; i++) M[KEEP_ADDR-6+i] = keepCode[i];
     M[DEFAULT_STATE_FUNC] = 0x8D; M[DEFAULT_STATE_FUNC+1] = 0x41; M[DEFAULT_STATE_FUNC+2] = 0x2C;
 
@@ -109,7 +110,34 @@ int main() {
     {   // the window: the prompt in front of one, X drops him only while he is outside, and nothing lets go of him meanwhile
         size_t n = calls.size(); winState[0] = 1; assert(run() == "[V] RELEASE\n[F] HOLD OUT WINDOW"); winWall[0] = true; assert(run() == "[V] RELEASE\n[F] HOLD OVER WALL"); winWall[0] = false; tap('F'); assert(winAsk[0]); winAsk[0] = false;
         { size_t k = sent.size(); winMelee[0] = true; run(); assert(sent.size() == k + 1 && sent[k].first == 'C' && sent[k].second); run(90); run(); assert(sent.size() == k + 2 && !sent[k + 1].second); run(500); assert(sent.size() == k + 2); winMelee[0] = false; run(); sent.resize(k); } tap('X'); assert(!winDrop[0]); winState[0] = 2; assert(run() == ""); tap('X'); assert(!winDrop[0]); tap('V'); assert(calls.size() == n);
-        winState[0] = 3; assert(run() == "[X] DROP"); tap('X'); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0x4000; run(); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0; run(); winState[0] = 0; in.key['W'] = true; run(); in.key['W'] = false; assert(run() == "[V] RELEASE");
+        winState[0] = 3; assert(run() == "[X] DROP"); tap('F'); assert(!winDrop[0] && !winAsk[0]); tap('X'); assert(winDrop[0]); winDrop[0] = false;
+        in.buttons = 0x8000; assert(run() == "{X} DROP"); assert(!winDrop[0]); in.buttons = 0; run(); winState[0] = 1; in.key['F'] = true; run(); assert(winAsk[0]); winAsk[0] = false; winState[0] = 3; run(500); assert(!winDrop[0]); in.key['F'] = false; run(); tap('X'); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0x4000; run(); assert(winDrop[0]); winDrop[0] = false; in.buttons = 0; run(); winState[0] = 0; in.key['W'] = true; run(); in.key['W'] = false; assert(run() == "[V] RELEASE");
+    }
+    {   // the shield: hold V, a tap still lets go (the next check); with the controller Y, unless a window has it
+        size_t n = calls.size(), k = sent.size(); shieldCan[0] = true; assert(run() == "[V] RELEASE\nHOLD [V] HUMAN SHIELD"); winState[0] = 1; assert(run() == "[V] RELEASE\n[F] HOLD OUT WINDOW"); winState[0] = 0; run(); in.key['V'] = true; run(); run(300); assert(!shieldAsk[0]); run(150); assert(shieldAsk[0]); shieldAsk[0] = false; run(900); assert(!shieldAsk[0]); in.key['V'] = false; run(); assert(calls.size() == n);
+        in.key['V'] = true; run(); shieldCan[0] = false; run(600); assert(!shieldAsk[0]); in.key['V'] = false; run(); assert(calls.size() == n); shieldCan[0] = true;
+        in.buttons = 0x8000; run(); assert(shieldAsk[0]); shieldAsk[0] = false; in.buttons = 0; assert(run() == "{A} RELEASE\n{Y} HUMAN SHIELD"); winState[0] = 1; assert(run() == "{A} RELEASE\n{Y} HOLD OUT WINDOW"); in.buttons = 0x8000; run(); assert(!shieldAsk[0] && winAsk[0]); winAsk[0] = false; in.buttons = 0; run(); winState[0] = 0; tap('W');
+        shieldCan[0] = false; assert(run() == "[V] RELEASE");
+        for (int pad = 0; pad < 2; pad++) for (int shield = 0; shield < 2; shield++) {      // at a door that breaks: twice = the kick, once = let go a moment later
+            auto V = [&](bool d) { if (pad) in.buttons = d ? 0x1000 : 0; else in.key['V'] = d; run(); }; auto again = [&] { put(SM+0x30, 0x3150000); calls.clear(); run(); }; V(1); V(0); run(500); again(); interAsk = 0; shieldAsk[0] = false;
+            kickCan[0] = true; shieldCan[0] = shield; kickDoor[0] = false; { std::string w = run(); assert(!w.find(pad ? "{A} OR {A}{A} RELEASE / KICK" : "[V] OR [V][V] RELEASE / KICK") && w.find("DOOR") == std::string::npos); } kickDoor[0] = true; std::string s = run(), want = pad ? "{A} OR {A}{A} RELEASE / KICK THROUGH DOOR" : "[V] OR [V][V] RELEASE / KICK THROUGH DOOR"; if (shield) want += pad ? "\n{Y} HUMAN SHIELD" : "\nHOLD [V] HUMAN SHIELD"; if (s != want) fprintf(stderr, "GOT <%s>\nWANT <%s> pad %d\n", s.c_str(), want.c_str(), pad); assert(s == want);
+            V(1); run(80); V(0); assert(calls.empty() && !interAsk); run(100); assert(calls.empty()); run(200); assert(calls.size() == 1 && !interAsk); again(); run(600); assert(calls.empty());
+            V(1); run(60); V(0); run(80); V(1); assert(interAsk == KICK_WAY && !interFar && calls.empty()); interAsk = 0; run(900); V(0); run(600); assert(!interAsk && calls.empty() && !shieldAsk[0]);
+            V(1); run(320); if (pad || !shield) assert(calls.size() == 1); else { assert(calls.empty()); run(120); assert(shieldAsk[0]); } shieldAsk[0] = false; run(600); V(0); run(600); assert(calls.size() == (pad || !shield) && !interAsk); again();
+            V(1); V(0); kickCan[0] = false; run(50); V(1); assert(calls.size() == 1 && !interAsk); V(0); run(600); assert(calls.size() == 1); again();      // no door any more: let go
+            V(1); V(0); assert(calls.size() == 1); again(); run(600); assert(calls.empty()); shieldCan[0] = false; tap('W'); }
+        {   // with a shield: hold V (controller X) = back to interrogating him; he is marked and let go of as always
+            auto had = i_flags; u32 hadMan = flagged, hadUp = grabUp, x1 = rd32(G1+0xA54), x2 = rd32(G2+0xA54); bool hadOn = grabOn; unflag(); u32 a54 = rd32(G1+0xA54); backMan[0] = G1; backCan[0] = true; assert(backLine(0, "[V] ", false) == "HOLD [V] INTERROGATE" && backLine(0, "{X} ", true) == "{X} INTERROGATE");
+            backStart(0); assert(backAsk[0] && flagged == G1 && (rd32(G1+0xA54) & 0x30) == 0x20); backAsk[0] = backCan[0] = false; grabOn = false; run(); assert(grabOn && flagged == G1); unflag(); grabOn = false; assert(rd32(G1+0xA54) == a54); backStart(0); assert(!backAsk[0] && !flagged);
+            i_flags = had; flagged = hadMan; grabUp = hadUp; grabOn = hadOn; put(G1+0xA54, x1); put(G2+0xA54, x2);
+        }
+        // near a wall: tap C = the game's hit, hold = a special move, pressed for him once the action is allowed again
+        auto C = [&](bool d) { in.key['C'] = d; run(); };
+        specCan[0] = true; assert(run() == "[V] RELEASE\n[C] OR [C][C] INTERROGATE / SPECIAL MOVE"); C(1); run(100); C(0); assert(!specAsk[0] && specBusy[0]); run(150); assert(!specAsk[0]); run(100); assert(specAsk[0] == 1 && !specBusy[0]); specAsk[0] = 0;
+        winMelee[0] = true; run(); assert(sent.size() == k); specCan[0] = false; run(); assert(sent.size() == k + 1 && sent[k].first == 'C' && sent[k].second); run(90); assert(sent.size() == k + 2 && !sent[k + 1].second); winMelee[0] = false; run(); specCan[0] = true; run();
+        C(1); C(0); run(100); C(1); assert(specAsk[0] == 2); specAsk[0] = 0; specCan[0] = false; winMelee[0] = true; run(); assert(sent.size() == k + 3 && !sent[k + 2].second); run(50); assert(sent.size() == k + 4 && sent[k + 3].second); run(90); assert(sent.size() == k + 5 && !sent[k + 4].second); winMelee[0] = false; run();
+        specCan[0] = true; run(1000); assert(!specAsk[0]); C(0); run(500); assert(!specAsk[0]); C(1); run(500); assert(specAsk[0] == 1); specAsk[0] = 0; run(500); assert(!specAsk[0]); C(0); run(500); assert(!specAsk[0]);      // held: one hit
+        C(1); specCan[0] = false; run(); C(0); specCan[0] = true; run(500); assert(!specAsk[0]); specCan[0] = false; run(); sent.resize(k);
     }
     tap('V'); assert(calls.size() == 1 && calls[0] == 2 && rd32(SM+0x2C) == 0 && grabOn && rd32(G1+0xA54) == 0x02000020);
     put(SM+0x30, 0x3050000);
@@ -142,18 +170,19 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.7.1") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.7.2") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.1") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.7.1") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.7.1") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.1") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.2") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.7.2") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.7.2") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.2") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
     assert(cfg.throwKey.key == 'X' && cfg.releasePad.mask == 0x8000);
     loadConfig("[HUD]\nButtonStyle=bw\n"); assert(cfg.monoButtons);
-    loadConfig(""); assert(!cfg.monoButtons);
+    for (auto &x : std::vector<std::pair<const char *, u32>>{{"blue", 0x3A8DFF}, {"RED", 0xD00000}, {"12abEF", 0x12ABEF}, {"#12abEF", 0x12ABEF}, {"nonsense", 0x3CB043}, {"12345", 0x3CB043}, {"", 0x3CB043}}) { loadConfig(std::string("[HUD]\nPromptKeyColor=") + x.first + "   // note\n"); assert(cfg.keyColor == x.second); }
+    loadConfig(""); assert(!cfg.monoButtons && cfg.keyColor == 0x3CB043);
     // settings file: every setting is listed, old files keep their values and gain the new lines
     bool missing = false;
     std::string full = completeIni("", missing);
@@ -227,6 +256,9 @@ int main() {
             in.buttons2 = 0x208; run(); assert(grabOn2 && !grabOn && !press2 && (rd32(G1+0xA54) & 0x20) && grabMan2 == G1); in.buttons2 = 0; run(60); assert(press2); run(100); assert(!press2 && (int)sent.size() == k0);
             run(1000); run(); assert(!grabOn2 && rd32(G1+0xA54) == a1);                                                         // nobody grabbed: taken back
             in.buttons2 = 0x208; run(); in.buttons2 = 0; run(60); put(TM+0x30, 0x3150000); run(100); assert(flagged2 == G1 && !flagged && secondText() == "{A} RELEASE");
+            shieldCan[1] = specCan[1] = true; assert(secondText() == "{A} RELEASE\n{Y} HUMAN SHIELD\n{B} OR {B}{B} INTERROGATE / SPECIAL MOVE"); in.buttons2 = 0x8000; run(); assert(shieldAsk[1]); shieldAsk[1] = false; in.buttons2 = 0x2000; run(); in.buttons2 = 0; run(100); in.buttons2 = 0x2000; run(); run(600); assert(!specAsk[1]); in.buttons2 = 0; run(); assert(specAsk[1] == 2);
+            specAsk[1] = 0; in.buttons2 = 0x2000; run(); run(100); in.buttons2 = 0; run(); assert(!specAsk[1]); run(300); assert(specAsk[1] == 1); specAsk[1] = 0; shieldCan[1] = specCan[1] = false; run();
+            kickCan[1] = true; assert(secondText() == "{A} OR {A}{A} RELEASE / KICK"); kickDoor[1] = true; assert(secondText() == "{A} OR {A}{A} RELEASE / KICK THROUGH DOOR"); interAsk = interAsk2 = 0; in.buttons2 = 0x1000; run(); in.buttons2 = 0; run(100); in.buttons2 = 0x1000; run(); assert(interAsk2 == KICK_WAY && !interAsk && !interFar2); interAsk2 = 0; in.buttons2 = 0; run(600); assert(!interAsk2); kickCan[1] = false;
             interCan = true; assert(secondText() == "{A} RELEASE\n{X} OR {X}{X} THROW / FAR THROW"); interAsk = interAsk2 = 0;
             in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(310); assert(interAsk2 == 9 && !interFar2 && !interAsk); interAsk2 = 0;
             in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(150); in.buttons2 = 0x4000; run(); in.buttons2 = 0; run(); assert(interAsk2 == 1 && interFar2 && !interFar && !interAsk); interAsk2 = 0; interFar2 = false; run(1000);
@@ -283,10 +315,20 @@ int main() {
     expect.replace(expect.find("\nShadowSoftness=1  "), 19, "\nShadowSoftness=0.4");
     assert(withValue("A=1 // x=2; y\r\n", "LONGER") == "A=LONGER // x=2; y\r\n" && withValue("A=1\r\n", "2") == "A=2\r\n" && withValue("A=LONGER // x\n", "1") == "A=1      // x\n");
     { std::map<std::string, std::string> m; parseIni("[K] // a=b\nX=1 // y=2\n// Z=3\nW=4 ; q\n", m); assert(m.size() == 2 && m["X"] == "1" && m["W"] == "4"); assert(oldLayout("; ===") && !oldLayout(DEFAULT_INI)); } assert(changed == expect);
+    {   // F12: the prompts off and on again, saved, and told at the bottom of the screen
+        loadConfig(""); assert(cfg.hud); SAVED.clear(); tap(0x7B); assert(!cfg.hud && SAVED == "ShowPrompts=0" && noticeText() == "PROMPTS: OFF" && screenText().empty() && helpText().find("[F12]  PROMPTS: OFF") != std::string::npos);
+        in.key[0x7B] = true; run(); run(900); assert(cfg.hud); in.key[0x7B] = false; run(); assert(SAVED == "ShowPrompts=1" && noticeText() == "PROMPTS: ON"); SAVED.clear(); notice.clear(); }
     // the shadow keys
     loadConfig(""); INI = ""; SAVED.clear();
-    tap(0x7A); assert(SAVED == "ShadowSoftness=0.7"); tap(0x7A); tap(0x7A); tap(0x7A); assert(SAVED == "ShadowSoftness=0.1"); tap(0x7A); assert(cfg.softness == 1);
-    tap(0x79); assert(shadowOriginal); tap(0x79); assert(!shadowOriginal);
+    tap(0x7A); assert(SAVED == "ShadowSoftness=0.7" && noticeText() == "SHADOW SOFTNESS: 0.7"); tap(0x7A); tap(0x7A); tap(0x7A); assert(SAVED == "ShadowSoftness=0.1"); tap(0x7A); assert(cfg.softness == 1);
+    {   // J K, I O, Shift + I O: changed, saved, and told at the bottom of the screen in one line
+        assert(cfg.deadly == 7 && cfg.fwdUp == 1.5f && cfg.fwdAhead == 70); tap('J'); assert(cfg.deadly == 6.5f && SAVED == "DeadlyFallHeight=6.5" && noticeText() == "DEADLY HEIGHT: 6.5 M"); tap('K'); tap('K'); assert(cfg.deadly == 7.5f); in.key['K'] = true; run(); run(900); assert(cfg.deadly == 8 && noticeText() == "DEADLY HEIGHT: 8 M"); in.key['K'] = false; run(2600); assert(noticeText().empty());
+        tap('O'); assert(cfg.fwdUp == 1.75f && cfg.fwdAhead == 70 && SAVED == "ForwardThrowUpSpeed=1.75" && noticeText() == "FORWARD THROW UP: 1.75"); tap('I'); tap('I'); assert(cfg.fwdUp == 1.25f); in.key[0x10] = true; tap('O'); assert(cfg.fwdAhead == 80 && cfg.fwdUp == 1.25f && SAVED == "ForwardThrowAhead=80" && noticeText() == "FORWARD THROW AHEAD: 80 PERCENT"); for (int i = 0; i < 12; i++) tap('I'); assert(cfg.fwdAhead == 0); in.key[0x10] = false; run();
+        for (int i = 0; i < 20; i++) tap('J'); assert(cfg.deadly == .5f); for (int i = 0; i < 110; i++) tap('K'); assert(cfg.deadly == 50); cfg.deadly = 7; cfg.fwdUp = 1.5f; cfg.fwdAhead = 70;
+        assert(helpText().find("\n[J] / [K]  DEADLY HEIGHT\n[I] / [O]  FORWARD THROW UP") != std::string::npos && helpText().size() < 1100); SAVED.clear(); notice.clear(); }
+    {   // the mod's own key press is not the player's: the prompts stay the controller's
+        bool had = usingPad; int c = 'C'; assert(cfg.carryThrow.key == c); usingPad = true; ownKey(c, true); in.key[c] = true; run(100); assert(usingPad); ownKey(c, false); run(50); in.key[c] = false; run(300); assert(usingPad); in.key[c] = true; run(); in.key[c] = false; run(); assert(!usingPad); usingPad = had; }
+    tap(0x79); assert(shadowOriginal && noticeText() == "ORIGINAL SHADOW BLUR"); tap(0x79); assert(!shadowOriginal && noticeText() == "YOUR SHADOW BLUR");
     // the shader patch, on a made-up shader: noise = tex(s14); r2 = r1 * c4 + c5
     { char t[28 + 40 + 24] = {}; auto w = [&](int at, uint32_t v) { memcpy(t + at, &v, 4); };
       w(12, 2); w(16, 28); w(28, 68); w(32, 3 | 13u << 16); w(48, 80); w(52, 3 | 14u << 16); strcpy(t + 68, "sLightDepth"); strcpy(t + 80, "sNoise");

@@ -2,6 +2,7 @@
 // While he holds somebody in front of a window, the game's places for hits in the open (BrutalizeEnemyState, its melee button) stand for the window move, so the
 // game's own button plays it. At its start both men are slid to the place the game itself uses: 105.9 cm in front of the frame, 19.3 cm to the side, facing out.
 // Outside, the throw button lets go of him: he goes limp and falls. Otherwise Sam pulls him in again by himself, as in the museum.
+static volatile bool sp_held = false; static volatile int sp_wall[2] = {}; static void sp_ids(std::set<u32> &), sp_found(const std::vector<u32> &), sp_frame(); static bool sp_mine(u32);      // spec.h; sp_wall: 1 = beside a low wall, 2 = a high one
 static std::vector<u32> h_scan(const std::set<u32> &want) {   // every place that holds one of these values, in one pass (scanMem looks for one value only)
     std::vector<u32> out; if (want.empty()) return out; ScanLock hold; static unsigned char some[8192]; memset(some, 0, sizeof some); for (u32 v : want) some[(v >> 2 & 0xFFFF) >> 3] |= 1 << (v >> 2 & 7);
     static u32 buf[0x10000]; MEMORY_BASIC_INFORMATION m, mine; int here; VirtualQuery(&here, &mine, sizeof mine); void *stackOf = NULL;
@@ -59,8 +60,9 @@ static void h_armAgain() {                                // the game loads the 
 static bool h_ok(const WinSlot &s) { return rd32(s.at) == s.id && rd32(s.at + 4) == REF_VT && rd32(s.at + 8) == s.ref && recordOk(s.ref, h_vt, s.id); }
 static void h_look() {
     u32 t = GetTickCount(), vt = 0; std::set<u32> want(W_OPEN, W_OPEN + 6); for (auto &x : W_PAIR) want.insert(x, x + 2); for (auto &x : W_WALL) { want.insert(x.sam); want.insert(x.man); } std::vector<WinSlot> v; WinSlot from[3][2] = {};
-    h_arm(false); h_clips.clear();
-    for (u32 a : h_scan(want)) {
+    h_arm(false); h_clips.clear(); sp_ids(want); std::vector<u32> hits = h_scan(want); sp_found(hits);
+    for (u32 a : hits) {
+        if (sp_mine(peek(a))) continue;
         if (peek(a - 8) == 0x1A446E41) { for (auto &x : W_PAIR) if (peek(a) == x[0]) h_armClip(a - 8, x[0]); continue; }
         if (rd32(a + 4) != REF_VT) continue; WinSlot s = {a, rd32(a), rd32(a + 8), {rd32(a + 0x14), rd32(a + 0x18)}, false, false, 0, 0}; bool own = false;
         if (!s.ref || !recordOk(s.ref, rd32(s.ref), s.id) || (vt && rd32(s.ref) != vt)) continue; vt = rd32(s.ref);
@@ -70,7 +72,7 @@ static void h_look() {
     }
     if (from[0][0].at) { u32 keys = 0; for (auto &c : h_clips) keys += c.keys.size(); note("window: %u animations for the arm, %u keys", (u32)h_clips.size(), keys); }
     h_slots = v; h_vt = vt; memcpy(h_from, from, sizeof from); h_can = v.size() && from[0][0].at && from[0][1].at; h_panes.clear(); u32 walls = 0; for (auto &s : v) walls += s.wall;
-    if (h_can) {                                          // the distance: the same place for every wall hit, or it is not that
+    if (v.size()) {                                       // the distance: the same place for every wall hit, or it is not that
         h_apart = 0; int most = 0; for (int k = -0x180; k <= 0x180; k += 4) { int n = 0; std::set<u32> kinds; for (auto &s : v) if (s.cm) { if (peek(s.at + k) == s.cm) { n++; kinds.insert(s.cm); } } if (kinds.size() > 2 && n > most) { most = n; h_apart = k; } }
         if (h_apart) for (auto &s : h_slots) if (s.wall && s.man) { u32 c = peek(s.at + h_apart); float f; memcpy(&f, &c, 4); s.cm = f > 1 && f < 200 ? c : 0; }      // another list of the game has the same hits with other distances
         note("window: the distance in wall hits is %s (%+d, %d places)", h_apart ? "found" : "NOT FOUND", h_apart, most);
@@ -101,10 +103,10 @@ static Goal h_near(u32 me) {                              // in front of a windo
 }
 // Beside a low wall the game itself lets the two lean over it: his standing poses "waitintercontact1u" (group Surface > Horizontal; 2u = Vertical, a high one).
 // The game lines them up at such a wall for its own hits, at nearly the window's distance, so nothing needs to slide there.
-static bool h_low(u32 me, int p) {
-    static V3 at[2]; static bool on[2]; static u32 last[2]; float t; u32 id = playingNow(me, t); V3 s = rdv(me + 0x94); bool low = id == 0x4D2A7C10 || id == 0x9DFDA8D4, high = id == 0xB0228354 || id == 0xEBC04FB2 || id == 0x7993D4FE;
+static int h_beside(u32 me, int p) {
+    static V3 at[2]; static int on[2]; static u32 last[2]; float t; u32 id = playingNow(me, t); V3 s = rdv(me + 0x94); bool low = id == 0x4D2A7C10 || id == 0x9DFDA8D4, high = id == 0xB0228354 || id == 0xEBC04FB2 || id == 0x7993D4FE;
     if (id != last[p]) { last[p] = id; if (low || high) note("window: %sbeside a %s wall, %.0f %.0f %.0f turned %u, pose %08X", p ? "player 2, " : "", low ? "LOW" : "high", s.x, s.y, s.z, (rd32(me + 0xA4) & 0xFFFF) * 360 / 65536, id); }
-    if (low) { on[p] = true; at[p] = s; } else if (high || std::hypot(s.x - at[p].x, s.y - at[p].y) > 12) on[p] = false; return on[p];
+    if (low || high) { on[p] = low ? 1 : 2; at[p] = s; } else if (std::hypot(s.x - at[p].x, s.y - at[p].y) > 12) on[p] = 0; return on[p];
 }
 // The slide, on the game's own thread, a bit with every picture
 struct Slide { volatile bool on; u32 me, man, at, last; Goal g; }; static Slide h_slide[2];
@@ -123,6 +125,7 @@ static bool h_hurt(u32 man, int much) {
     ((void (__thiscall *)(u32, u32 *, u32, u32))rd32(rd32(man) + 0x5D4))(man, full, 0, 1); return true;
 }
 static void h_frame() {
+    sp_frame();
     if (u32 man = h_kill) { h_kill = 0; h_killed = rd32(man) == GUARD_VT && h_hurt(man, 10000) ? 1 : -1; }
     for (int p = 0; p < 2; p++) {
         Slide &s = h_slide[p]; if (!s.on) continue; u32 now = GetTickCount(), t = now - s.at; if (rd32(s.me) != SAM_VT || t > 2000) { s.on = false; continue; }
@@ -151,7 +154,7 @@ static DWORD WINAPI h_fall(LPVOID q) {
     for (; GetTickCount() - t0 < 2500; Sleep(4)) { if (!w.valid() || rd32(f.man) != GUARD_VT) return 0; std::string st = w.state(); if (st == "InterrogateDropState") went = true; if (!told && GetTickCount() - t0 > 300) { told = true; note("window: 0.3 s after the drop Sam is in %s%s", st.c_str(), went ? "" : ": THE GAME DID NOT LET GO"); if (!went) return 0; }
         rag = rd32(f.man + G_RAGDOLL); if (rag && rd8(rag + R_MODE) == 3 && !(parts = bodyParts(f.man)).empty()) break; }
     if (parts.empty()) { held = 0; note("window: he did not go limp, ragdoll %08X mode %d, physics %d", rag, rag ? rd8(rag + R_MODE) : -1, rd8(f.man + G_PHYSICS)); return 0; }
-    held = rag; V3 from = rdv(parts[0] + P_CENTER), c = from; u32 on = GetTickCount(), n = 0, still = 0; float fast = 0; const char *why = "time is up"; bool gone = false; note("window: limp after %lu ms", on - t0);
+    held = rag; V3 from = rdv(parts[0] + P_CENTER), c = from; u32 on = GetTickCount(), n = 0, still = 0; float fast = 0; const char *why = "time is up"; bool gone = false; note("window: limp after %lu ms, deadly from %.1f m", on - t0, cfg.deadly);
     for (; (n = GetTickCount() - on) < 12000; Sleep(4)) {
         if (times.on && (!w.valid() || w.state() != "InterrogateDropState")) times.back();
         if (rd32(f.man) != GUARD_VT || rd32(f.man + G_RAGDOLL) != rag) { gone = true; why = "he is gone"; break; } std::vector<u32> now = bodyParts(f.man); if (now.empty()) { why = "no longer limp"; break; }
@@ -159,7 +162,7 @@ static DWORD WINAPI h_fall(LPVOID q) {
         c = rdv(now[0] + P_CENTER); V3 v = rdv(now[0] + P_LINEAR); fast = std::max(fast, -v.z); int walk = rd8(f.man + G_PHYSICS); if (refused != before && (walk == 1 || walk == 2)) wr8(f.man + G_PHYSICS, LIMP_PHYSICS);
         float left = rdf(f.man + G_REVERT), full = rdf(f.man + G_BLEND); if (left > 0 && full > 0 && full < 5) wrf(f.man + G_REVERT, full);
         if (n < 700 || len(v) > .4f) still = 0; else if (!still) still = n; else if (n - still > 700) { why = "he lies still"; break; }
-        if (cfg.deadly > 0 && from.z - c.z >= cfg.deadly && fast > 4 && v.z > -1 && n > 400) { why = "he hit the ground"; break; }
+        if (cfg.deadly > 0 && from.z - c.z >= cfg.deadly && fast > 2 && v.z > -1 && n > 400) { why = "he hit the ground"; break; }
     }
     float down = from.z - c.z; bool kill = !gone && cfg.deadly > 0 && down >= cfg.deadly && guardAlive(f.man);
     if (kill) { static CRITICAL_SECTION one; static bool made = (InitializeCriticalSection(&one), true); (void)made; EnterCriticalSection(&one); h_killed = 0; windowFrame = h_frame; MemoryBarrier(); h_kill = f.man; for (int i = 0; i < 250 && !h_killed; i++) Sleep(4);
@@ -175,13 +178,13 @@ static void h_step(WinRun &r, const Who &w, bool ok) {     // each player's thre
     const int p = w.two; std::string st = ok ? w.state() : ""; bool walk = st == "InterrogateWalkState", own = st == "UseInterrogationObjectState", play = own || (st == "BrutalizeEnemyState" && (r.on || (h_held && h_wants[p])));
     if (!r.on && !play) {
         if (!TryEnterCriticalSection(i_moves())) return; struct Out { ~Out() { LeaveCriticalSection(i_moves()); } } out;
-        static u32 again = 0; if (walk && h_can && h_panes.empty() && again != sam && !h_held && !h_busy[0] && !h_busy[1] && !h_asked[0] && !h_asked[1]) { again = sam; h_look(); }      // no windows: the level may still have been loading
-        Goal g = {}; if (walk && h_can && !r.dropped) { g = h_near(w.me); bool low = h_low(w.me, p); winWall[p] = !g.ok && low; if (!g.ok && low) g = {true, rdv(w.me + 0x94), 0, 0}; } h_walks[p] = walk || st == "BrutalizeEnemyState"; h_wants[p] = g.ok; h_busy[p] = false; r.g = g;
+        static u32 again = 0; if (walk && h_can && h_panes.empty() && again != sam && !h_held && !sp_held && !h_busy[0] && !h_busy[1] && !h_asked[0] && !h_asked[1]) { again = sam; h_look(); }      // no windows: the level may still have been loading
+        int beside = walk && !r.dropped ? h_beside(w.me, p) : 0; sp_wall[p] = beside; Goal g = {}; if (walk && h_can && !r.dropped) { g = h_near(w.me); bool low = beside == 1; winWall[p] = !g.ok && low; if (!g.ok && low) g = {true, rdv(w.me + 0x94), 0, 0}; } h_walks[p] = walk || st == "BrutalizeEnemyState"; h_wants[p] = g.ok; h_busy[p] = false; r.g = g;
         bool want = (h_wants[0] || h_wants[1]) && (!h_walks[0] || h_wants[0]) && (!h_walks[1] || h_wants[1]);      // the places are shared: somebody hitting in the open must not lean out of nothing
         if (r.asked && GetTickCount() - r.asked > 1500) { r.asked = 0; h_asked[p] = winMelee[p] = false; note("window: THE GAME DID NOT BEGIN IT"); }
         if (r.asked && walk) { h_wants[p] = true; return; }      // pressed, the game will begin any moment
         if (r.asked) { r.asked = 0; h_asked[p] = winMelee[p] = false; }
-        if (winAsk[p]) { winAsk[p] = false; if (want && !h_busy[0] && !h_busy[1]) { h_back(); h_hold(true); if (h_wide) { r.asked = GetTickCount(); if (!g.pane) { h_armTill[p] = (r.asked + 2500) | 1; h_arm(true); } else { h_armTill[p] = 0; if (!h_armTill[!p]) h_arm(false); } h_asked[p] = winMelee[p] = true; note("%swindow: the mod's key", p ? "player 2, " : ""); return; } } }
+        if (winAsk[p]) { winAsk[p] = false; if (want && !h_busy[0] && !h_busy[1] && !sp_held) { h_back(); h_hold(true); if (h_wide) { r.asked = GetTickCount(); if (!g.pane) { h_armTill[p] = (r.asked + 2500) | 1; h_arm(true); } else { h_armTill[p] = 0; if (!h_armTill[!p]) h_arm(false); } h_asked[p] = winMelee[p] = true; note("%swindow: the mod's key", p ? "player 2, " : ""); return; } } }
         if (h_held && !h_busy[0] && !h_busy[1] && !h_asked[0] && !h_asked[1]) h_back(); winState[p] = want && g.ok ? 1 : 0;      // melee stays the game's own; only the mod's key holds him out
         if (r.dropped && !walk) r = WinRun(); else if (r.dropped && !r.let) { r.let = true; note("window: his hands are empty, the game's release follows"); release("window", 0, w.two ? w.m : 0); }
         return;

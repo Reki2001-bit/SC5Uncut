@@ -4,7 +4,9 @@
 #include <cstdarg>
 static void note(const char *f, ...) {
     char b[1400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a);
+#ifdef WRITE_LOG      // main.cpp
     if (FILE *o = fopen((g_dir + "conviction_uncut.log").c_str(), "a")) { fprintf(o, "%s\n", b); fclose(o); }
+#endif
 }
 static bool grab(u32 a, void *to, size_t n) { for (size_t i = 0; i < n;) { size_t k = std::min(n - i, (size_t)(0x1000 - ((a + i) & 0xFFF))); if (!readable(a + i, k)) return false; memcpy((char *)to + i, (void *)(uintptr_t)(a + i), k); i += k; } return true; }
 static u32 peek(u32 a) { u32 v; return grab(a, &v, 4) ? v : 0; }

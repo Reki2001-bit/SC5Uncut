@@ -9,9 +9,13 @@
 static HMODULE g_self;
 static std::string g_dir;                       // folder of conviction_game.exe
 
+// The log is off for players. To get conviction_uncut.log back, take the two slashes off the next line (or build with -DWRITE_LOG, as the tests do).
+// #define WRITE_LOG
 void logLine(const char *s) {
+#ifdef WRITE_LOG
     FILE *f = fopen((g_dir + "conviction_uncut.log").c_str(), "a");
     if (f) { fprintf(f, "%s\n", s); fclose(f); }
+#endif
 }
 #include "shadows.h"
 #include "draw.h"
@@ -276,9 +280,10 @@ static void pump() {
 #include "pads.h"
 #include "split.h"
 
+__attribute__((used)) static const char STARTED[] = "--- conviction_uncut v1.7.2 started ---";      // stays in the file without the log too, tools/lib.sh reads the version from it
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine("--- conviction_uncut v1.7.1 started ---");
+    logLine(STARTED);
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early

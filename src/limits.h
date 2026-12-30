@@ -18,13 +18,16 @@ static const char *const L_NAMES[][2] = {
 static const char *const L_BITS[] = {"m_bPauseShooting", "m_bPauseCrouchState", "m_bDisableRoll", "m_bDisablePickUp", "m_bDisableH2H"};
 struct Named { u32 ix, cmd; const char *text, *cmdText; };
 static std::vector<Named> l_names; static std::vector<Prop> l_bits; static volatile bool l_ready = false;
+static void l_check() {
+    static const unsigned char A[] = {0x55, 0x8B, 0xEC, 0x51, 0x51, 0x8B, 0x45, 0x08, 0x56, 0x8B, 0x30, 0x85, 0xF6, 0x57, 0x8B, 0xF9}, B[] = {0x8B, 0x44, 0x24, 0x04, 0x83, 0x38, 0x00, 0x56, 0x8B, 0xF1, 0x74, 0x1C, 0xFF, 0x74, 0x24, 0x0C};
+    unsigned char a[16], b[16]; if (!l_code) l_code = grab(FN_BLOCK, a, 16) && grab(FN_ALLOW, b, 16) && !memcmp(a, A, 16) && !memcmp(b, B, 16) ? 1 : -1;
+}
 static void limitsLoad() {                                    // once, off the game's thread
     std::map<std::string, u32> ix; for (auto &n : L_NAMES) { ix[lower(n[0])] = 0; if (n[1][0]) ix[lower(n[1])] = 0; } size_t left = ix.size();
     for (u32 i = 1; i < 0x40000 && left; i++) { u32 e = rd32(nameBase + i * 4); if (!e) continue; auto it = ix.find(lower(rdstr(e + 8))); if (it != ix.end() && !it->second) { it->second = i; left--; } }
     for (auto &n : L_NAMES) { u32 a = ix[lower(n[0])], c = n[1][0] ? ix[lower(n[1])] : 0; if (a && (c || !n[1][0])) l_names.push_back({a, c, n[0], n[1]}); else note("limits: the game has no name %s %s", n[0], n[1]); }
     for (auto b : L_BITS) { bool got = false; for (auto &p : w_props["EPlayerPawn"]) if (p.type == 'b' && lower(p.name) == lower(b)) { l_bits.push_back(p); note("limits: %s at +%X, bit %08X", b, p.off, p.mask); got = true; break; } if (!got) note("limits: %s not found", b); }
-    static const unsigned char A[] = {0x55, 0x8B, 0xEC, 0x51, 0x51, 0x8B, 0x45, 0x08, 0x56, 0x8B, 0x30, 0x85, 0xF6, 0x57, 0x8B, 0xF9}, B[] = {0x8B, 0x44, 0x24, 0x04, 0x83, 0x38, 0x00, 0x56, 0x8B, 0xF1, 0x74, 0x1C, 0xFF, 0x74, 0x24, 0x0C};
-    unsigned char a[16], b[16]; if (!l_code) l_code = grab(FN_BLOCK, a, 16) && grab(FN_ALLOW, b, 16) && !memcmp(a, A, 16) && !memcmp(b, B, 16) ? 1 : -1;
+    l_check();
     note("limits: %u actions, %u switches, game code %s", (u32)l_names.size(), (u32)l_bits.size(), l_code > 0 ? "as expected" : "DIFFERENT, actions are not blocked"); l_ready = true;
 }
 // what WE switched on, for this Sam

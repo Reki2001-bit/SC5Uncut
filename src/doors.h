@@ -5,7 +5,7 @@ static const u32 DOOR_VTS[] = {0xF8805C, 0xF86B74};      // wood, glass
 static const u32 D_FLAGS = 0x7C4, D_FRAME = 0x7CC, D_TYPE = 0x7D1, D_STATE = 0x7D2, D_MESH = 0x29C;
 static CRITICAL_SECTION *b_lock() { static CRITICAL_SECTION c; static bool made = (InitializeCriticalSection(&c), true); (void)made; return &c; }
 static std::vector<u32> b_doors;                         // under b_lock
-struct Breaker { u32 man, me, at; float fc, fs; V3 from; bool told; };
+struct Breaker { u32 man, me, at; float fc, fs; V3 from; bool told, kick; };
 static Breaker b_now; static volatile bool b_on = false;
 static bool b_code() {
     static const unsigned char C[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C, 0x53, 0x56, 0x8B, 0x75, 0x08, 0x57, 0x8B, 0xD9, 0x80, 0xBB, 0xD1, 0x07, 0x00, 0x00, 0x00, 0x8D, 0x8B, 0x6C, 0x08, 0x00, 0x00};
@@ -20,8 +20,9 @@ static V3 b_middle(u32 d) {                               // as the game's move 
     u32 mesh = rd32(d + D_MESH), f = mesh ? rd32(rd32(mesh) + 0xC0) : 0; if (f < 0x401000 || f >= 0xF29000) return rdv(d + 0x94);
     float out[4] = {}; const float *r = ((const float *(__attribute__((thiscall)) *)(u32, float *))(uintptr_t)f)(mesh, out); return {r[0], r[1], r[2]};
 }
-static const char *b_shut(u32 d) {                        // doors the level wants shut
-    for (const char *n : {"m_bLocked", "m_bUncrossable", "m_bUnlockedByDualEntry"}) { u32 at, bit; if (!i_flag(d, "Door", n, at, bit)) return "its settings are not known"; if (rd32(at) & bit) return n; } return NULL;
+static const char *b_shut(u32 d) {                        // doors the level wants shut. A lock does not count on wood: Sam can bash those in at any time himself
+    const bool wood = rd32(d) == DOOR_VTS[0];
+    for (const char *n : {"m_bLocked", "m_bUncrossable", "m_bUnlockedByDualEntry"}) { u32 at, bit; if (!i_flag(d, "Door", n, at, bit)) return "its settings are not known"; if (rd32(at) & bit && !(wood && !strcmp(n, "m_bLocked"))) return n; } return NULL;
 }
 static void b_smash(u32 d, V3 dir, u32 by) {
     V3 at = b_middle(d); typedef void(__attribute__((thiscall)) *User)(u32, u32); typedef void(__attribute__((thiscall)) *Smash)(u32, const V3 *, const V3 *);
@@ -31,6 +32,7 @@ static void b_smash(u32 d, V3 dir, u32 by) {
 static void b_frame() {                                   // the game's thread, every picture
     if (!b_on) return; Breaker &b = b_now; u32 t = GetTickCount() - b.at;
     if (t > 3000 || rd32(b.me) != SAM_VT || !samValid() || rd32(b.man) != GUARD_VT) { b_on = false; return; }
+    if (b.kick) { u32 rag = rd32(b.man + G_RAGDOLL); if (!rag || rd8(rag + R_MODE) != 3) return; }      // the foot lands when he goes limp; the animation alone would take him up to the door
     V3 man = rdv(b.man + 0x94), me = rdv(b.me + 0x94); if (t < 900 && std::hypot(man.x - b.from.x, man.y - b.from.y) < 25) return;      // still in Sam's hands
     std::vector<V3> pts; float fast = 0; for (u32 p : bodyParts(b.man)) { V3 v = rdv(p + P_LINEAR), c = rdv(p + P_CENTER); float ahead = v.x * b.fc + v.y * b.fs; if (ahead > .8f) fast = std::max(fast, ahead), pts.push_back({c.x * 100, c.y * 100, c.z * 100}); }
     V3 near_ = pts.empty() ? man : pts[0]; float early = std::min(fast * 4, 40.f);      // the way he makes in 0.04 s: a far throw is quick, the door must be open before he bounces off
@@ -49,4 +51,7 @@ static void b_frame() {                                   // the game's thread, 
         note("doors: broken %d%s", (rd32(d + D_FLAGS) & 8) || rd8(d + D_STATE + 1) > 4, two ? ", with its second wing" : ""); return;
     }
 }
-static void b_arm(u32 man, float fc, float fs, u32 me) { b_on = false; if (!cfg.breakDoors || !man || !b_code()) return; b_now = {man, me, GetTickCount(), fc, fs, rdv(man + 0x94), false}; MemoryBarrier(); doorFrame = b_frame; b_on = true; }
+static void b_arm(u32 man, float fc, float fs, u32 me, bool kick = false) { b_on = false; if (!cfg.breakDoors || !man || !b_code()) return; b_now = {man, me, GetTickCount(), fc, fs, rdv(man + 0x94), false, kick}; MemoryBarrier(); doorFrame = b_frame; b_on = true; }
+static bool b_kickable(u32 d) {                           // the door in front of him: known, closed, and one that breaks
+    if (!cfg.breakDoors || !d || !b_code()) return false; EnterCriticalSection(b_lock()); bool known = std::find(b_doors.begin(), b_doors.end(), d) != b_doors.end(); LeaveCriticalSection(b_lock()); return known && b_whole(d) && !b_shut(d);
+}

@@ -1,7 +1,7 @@
 #include <algorithm>
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
-"// SPLINTER CELL: CONVICTION - UNCUT v1.7.0\r\n"
+"// SPLINTER CELL: CONVICTION - UNCUT v1.7.2\r\n"
 "// Change a value, save this file, then press F5 in the game. Delete this file to get the defaults back.\r\n"
 "\r\n"
 "[Keyboard] // A-Z, 0-9, F1-F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5, or NONE\r\n"
@@ -19,6 +19,7 @@ static const char *DEFAULT_INI =
 "TakedownCameraKey=F8           // E3 2009 takedown camera on / off\r\n"
 "ShadowCompareKey=F10           // Compare your shadows with the game's own\r\n"
 "ShadowSoftnessKey=F11          // Step through the shadow softness: 1, 0.7, 0.4, 0.25, 0.1\r\n"
+"TogglePromptsKey=F12           // Show or hide the mod's prompts. Steam also takes a screenshot with F12, change one of them if that bothers you\r\n"
 "\r\n"
 "[Controller] // A, B, X, Y, LB, RB, LS, RS, BACK, START, UP, DOWN, LEFT, RIGHT, or NONE. Join with + like RB+RIGHT. Player 2 uses these too\r\n"
 "InterrogateButton=RB+RIGHT     // Grab the guard in front of Sam to interrogate him\r\n"
@@ -30,8 +31,9 @@ static const char *DEFAULT_INI =
 "ShowControlsButton=BACK        // Hold for a second to show the mod's keys\r\n"
 "\r\n"
 "[HUD]\r\n"
-"ShowPrompts=1                  // 1 = show the mod's prompts, like DRAG BODY, 0 = hide them\r\n"
+"ShowPrompts=1                  // 1 = show the mod's prompts, like DRAG BODY, 0 = hide them. In the game: F12\r\n"
 "ShowStartupCredit=1            // 1 = show the credit and controls hint when the game starts, 0 = skip them\r\n"
+"PromptKeyColor=GREEN           // Color of the key in the mod's prompts, like [V]. The game's own stay red. RED, GREEN, BLUE, CYAN, YELLOW, ORANGE, PURPLE, PINK, WHITE, or a color code like 3CB043\r\n"
 "ButtonIconStyle=COLOR          // COLOR = Xbox colors on the controls screen, BW = black and white\r\n"
 "\r\n"
 "[StartWith] // What is already on when the game starts\r\n"
@@ -40,9 +42,11 @@ static const char *DEFAULT_INI =
 "StartWithInvisible=0           // 1 = enemies do not see Sam, 0 = off\r\n"
 "StartWithTakedownCamera=0      // 1 = E3 2009 takedown camera, 0 = off\r\n"
 "\r\n"
-"[Guards]\r\n"
+"[Guards] // The deadly height and the regular forward throw can also be changed while you play: just press the keys named below. The new value is saved here\r\n"
 "InterrogateReach=300           // How close a guard must be to interrogate him. 100 = 1 metre\r\n"
-"DeadlyFallHeight=4            // A guard you drop out of a window or over a wall dies if he falls this many metres or more, 1 to 50, 0 = never\r\n"
+"DeadlyFallHeight=7             // A guard you drop out of a window or over a wall dies if he falls this many metres or more, 0.5 to 50, 0 = never. In the game: J = lower, K = higher\r\n"
+"ForwardThrowUpSpeed=1.5        // Only for the regular forward throw, not the far throw: how hard he is thrown up, in metres per second, 0 to 15. In the game: I = less, O = more\r\n"
+"ForwardThrowAhead=70           // Only for the regular forward throw, not the far throw: how fast he flies ahead, in percent of the game's own throw, 0 to 300. In the game: SHIFT + I = less, SHIFT + O = more\r\n"
 "FarThrowSpeed=8                // Far throw: forward speed in metres per second, 1 to 25\r\n"
 "FarThrowUpSpeed=4.5            // Far throw: upward speed in metres per second, 0 to 15\r\n"
 "KeepHoldingAfterHit=1          // 1 = Archer and Kestrel keep holding a guard after hitting him, like Sam, 0 = they let go, as in the original game\r\n"
@@ -83,15 +87,21 @@ static const char *const OLD_NAMES[][2] = {
 };
 struct Bind { std::string name; int key; };                 // key 0 = none
 struct Combo { std::vector<std::string> names; unsigned mask; };
+// a color by name or as six hex digits, -1 = neither
+static int colorOf(const std::string &s) {
+    static const struct { const char *name; int rgb; } NAMES[] = {{"RED", 0xD00000}, {"GREEN", 0x3CB043}, {"BLUE", 0x3A8DFF}, {"CYAN", 0x20D0E0}, {"YELLOW", 0xFFD000}, {"ORANGE", 0xFF8C00}, {"PURPLE", 0xA050FF}, {"PINK", 0xFF60B0}, {"WHITE", 0xFFFFFF}};
+    for (auto &n : NAMES) if (s == n.name) return n.rgb;
+    std::string h = !s.empty() && s[0] == '#' ? s.substr(1) : s; return h.size() == 6 && h.find_first_not_of("0123456789ABCDEFabcdef") == std::string::npos ? (int)strtoul(h.c_str(), NULL, 16) : -1;
+}
 struct Config {
-    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, carryThrow, window;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, prompts, carryThrow, window;
     Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad, windowPad;
-    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons;
+    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons; volatile u32 keyColor = 0x3CB043;
     bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
     bool breakDoors;
-    bool keepHold = true; float reach, deadly, farThrow, farUp; 
+    bool keepHold = true; float reach, deadly, farThrow, farUp, fwdUp, fwdAhead; 
 };
 static Config cfg;
 
@@ -236,7 +246,7 @@ static void loadConfig(const std::string &userText) {
     cfg.dragLiving = num("DRAGLIVINGGUARDS") != 0; cfg.dragCrouched = num("DRAGONLYWHILECROUCHED") != 0; cfg.bodyCarry = num("CARRYBODIES") != 0;
     auto range = [&](const char *k, float lo, float hi) { float v = num(k); return !(v >= lo) ? lo : v > hi ? hi : v; };
     cfg.breakDoors = num("THROWSBREAKDOORS") != 0; cfg.keepHold = num("KEEPHOLDINGAFTERHIT") != 0;
-    cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15);
+    cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.fwdUp = range("FORWARDTHROWUPSPEED", 0, 15); cfg.fwdAhead = range("FORWARDTHROWAHEAD", 0, 300); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15);
     cfg.carryThrow = key("THROWBODYKEY"); cfg.carryThrowPad = pad("THROWBODYBUTTON");
     float hold = num("CARRYHOLDSECONDS"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;
@@ -248,9 +258,11 @@ static void loadConfig(const std::string &userText) {
     float soft = num("SHADOWSOFTNESS");
     if (!(soft >= 0 && soft <= 2)) { bad("SHADOWSOFTNESS"); soft = 1; }
     cfg.softness = soft;                                     // the game draws with it meanwhile
-    cfg.softer = key("SHADOWSOFTNESSKEY"); cfg.compare = key("SHADOWCOMPAREKEY");
+    cfg.softer = key("SHADOWSOFTNESSKEY"); cfg.compare = key("SHADOWCOMPAREKEY"); cfg.prompts = key("TOGGLEPROMPTSKEY");
     cfg.reach = num("INTERROGATEREACH");
     if (raw["BUTTONICONSTYLE"] != "COLOR" && raw["BUTTONICONSTYLE"] != "BW") bad("BUTTONICONSTYLE");
     cfg.monoButtons = raw["BUTTONICONSTYLE"] == "BW";
+    if (colorOf(raw["PROMPTKEYCOLOR"]) < 0) bad("PROMPTKEYCOLOR");
+    cfg.keyColor = colorOf(raw["PROMPTKEYCOLOR"]);
     cfg.hud = num("SHOWPROMPTS") != 0; cfg.intro = num("SHOWSTARTUPCREDIT") != 0;
 }
