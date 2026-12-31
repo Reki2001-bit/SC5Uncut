@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.7.3**
+Current version: **v1.9.0**
 
 ## H2H Real Comparison
 
@@ -95,6 +95,18 @@ The following comparison shows the original game behavior alongside the restored
 - Off by default: the shadows look like the original game until you change `ShadowResolution` and `ShadowSoftness`. Recommended: `ShadowResolution=4` and `ShadowSoftness=0.4`.
 - Works with the game's soft shadows set to High or Very High.
 - **F11** steps through the softness in game, **F10** compares with the original blur.
+
+### Shoulder Swap
+- Press **H** (hold **LT** and press **D-pad Left** on a controller) to move the camera to Sam's left shoulder, and again to move it back. Useful for looking around a corner on the other side.
+- Works while walking, running, crouching, aiming and holding a human shield. Shots still land on the crosshair.
+- **Sam changes hands:** on the left shoulder he aims, shoots and reloads with the gun in his left hand. With a human shield, he and the guard change sides together.
+- At a left corner he can aim as early as he normally can at a right one. At a right corner, he has to step out further instead.
+- Cover, takedowns, interrogations, throws, carrying and climbing stay as the game made them. In cover, the game's own left and right cameras are used as before.
+- It only swaps the camera side and Sam's animation, so expect a wonky muzzle flash. `SwapShoulder=0` turns all of it off.
+- While Sam aims outside of cover (right stick click, or middle mouse button), **LT** no longer takes cover, rolls or slides, so you can swap safely. Stop aiming to take cover. This applies to the keyboard's cover key too.
+- After two seconds of aiming, a prompt reminds you of the shoulder swap.
+- While you hold LT, D-pad Left does not change your gadget. D-pad Right still does.
+- In split screen, each player has their own side.
 
 ### H2H Real Camera
 - Restores the cinematic camera behavior during hand-to-hand takedowns.
@@ -230,6 +242,7 @@ The script adds 4 animations to the same two `Animations.bundle` files and check
 | Hold target out of a window / over a low wall | F | Y |
 | Drop him while he hangs outside | X | X |
 | Force Throw (holding a human shield) | X | LB + B |
+| Swap shoulder | H | LT + D-pad Left |
 | Show controls | F1 | Hold Back |
 | God Mode | F6 | |
 | Invisibility | F7 | |
@@ -274,6 +287,7 @@ The script adds 4 animations to the same two `Animations.bundle` files and check
 | `MarkLights` | `0` turns marking lights off |
 | `LightMarkSound` | `1` E3 sound if you have it, otherwise the guard sound; `2` always the guard sound; `0` none |
 | `LightMarkVolume` | Volume of the E3 sound, `0` to `100`. It doesn't follow the game's volume setting |
+| `SwapShoulder` | `0` turns the shoulder swap off, camera and animation |
 | `ShadowResolution` | `1` (original) to `4` (needs a restart) |
 | `ShadowSoftness` | `1` (original) to `0.1` (sharpest) |
 
@@ -328,6 +342,8 @@ The plugin works by:
 - Adding a "shoot the light" action next to each "shoot the trap" action in the game's own list, in memory. Those for lights are switched off in the retail game.
 - Enlarging the game's shadow map and scaling the blur in its shadow shaders, in memory.
 - Putting its prompts into the game's own HUD, by hooking the functions that fill and fade its button prompts.
+- Moving the camera to the other shoulder by turning the sign of the sideways distance in the game's own camera settings, in memory, so the game still takes care of walls and the crosshair.
+- Letting Sam change hands by mirroring his finished pose just before the game draws it, bone by bone, so it works with every animation. His gun, its attachments, his headset, the muzzle flash and the ejected cases are moved with it, and the game's "too close to a wall to aim" check is asked from his other side.
 - Drawing the credit and the controls screen through a Direct3D 9 hook using MinHook.
 
 The plugin no longer writes a log. For debugging, build it with `WRITE_LOG` defined (see the top of `src/main.cpp`); it then writes `conviction_uncut.log` next to the game's executable.
@@ -392,6 +408,7 @@ This project does not include or distribute any original Ubisoft game assets.
 - **Pickups and throws playing twice:** it only happened in run mode, so Sam had to be made to walk without touching the player's input.
 - **Interrogation throws:** the real ones were still in the E3 prototype.
 - **Breaking doors:** the game's own human shield bash would lead to the function that breaks them.
+- **Shoulder swap:** shots do not come out of the gun, so the camera could be swapped without touching the gun, as in Blacklist. Mirroring Sam came after that.
 - **Low walls:** guards bend back when Sam holds them at a low wall, so the game already knows where one is. That made holding them over any low wall possible, not just out of windows.
 
 ### Claude AI

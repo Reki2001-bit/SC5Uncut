@@ -10,7 +10,7 @@ static HMODULE g_self;
 static std::string g_dir;                       // folder of conviction_game.exe
 
 // The log is off for players. To get conviction_uncut.log back, take the two slashes off the next line (or build with -DWRITE_LOG, as the tests do).
-// #define WRITE_LOG 1
+//#define WRITE_LOG 1
 void logLine(const char *s) {
 #ifdef WRITE_LOG
     FILE *f = fopen((g_dir + "conviction_uncut.log").c_str(), "a");
@@ -153,6 +153,7 @@ struct PadState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry;
 typedef DWORD (WINAPI *XGetState_t)(DWORD, PadState *);
 static XGetState_t xget = NULL;
 
+static unsigned padBits(const PadState &s) { return s.buttons | (s.lt > 60 ? 0x10000 : 0) | (s.rt > 60 ? 0x20000 : 0); }      // the triggers as two more buttons
 static int g_otherPad = -1;                        // player 2's controller in split screen, 0 to 3
 static void readInput(Input &in) {
     memset(&in, 0, sizeof in);
@@ -163,8 +164,8 @@ static void readInput(Input &in) {
     static std::string fix; static const bool known = [] { for (const char *e : {"cfg", "ini"}) for (const char *d : {"scripts\\", "", "plugins\\"}) if (readFile(g_dir + d + "SplinterCellConviction.FusionFix." + e, fix)) { logLine((std::string("FusionFix settings: .") + e).c_str()); return true; } return false; }(); (void)known;
     static const int splitPad = firstPad(fix), otherPad = secondPad(fix);
     g_otherPad = otherPad; PadState s; int pad = g_split ? splitPad : 0; in.noPad = pad < 0;       // in split screen FusionFix decides whose controller is whose
-    if (pad >= 0 && xget && xget(pad, &s) == 0) { in.buttons = s.buttons; in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; in.lt = s.lt; in.rt = s.rt; }
-    if (g_split && otherPad >= 0 && otherPad != pad && xget && xget(otherPad, &s) == 0) { in.buttons2 = s.buttons; in.lx2 = s.lx; in.ly2 = s.ly; }
+    if (pad >= 0 && xget && xget(pad, &s) == 0) { in.buttons = padBits(s); in.lx = s.lx; in.ly = s.ly; in.rx = s.rx; in.ry = s.ry; in.lt = s.lt; in.rt = s.rt; }
+    if (g_split && otherPad >= 0 && otherPad != pad && xget && xget(otherPad, &s) == 0) { in.buttons2 = padBits(s); in.lx2 = s.lx; in.ly2 = s.ly; }
 }
 
 // ------------------------------------------------------------------ body dragging
@@ -280,11 +281,12 @@ static void pump() {
 #include "pads.h"
 #include "split.h"
 #include "freecam.h"
+#include "sides.h"
 
-__attribute__((used)) static const char STARTED[] = "--- conviction_uncut v1.7.3 started ---";      // stays in the file without the log too, tools/lib.sh reads the version from it
+__attribute__((used)) static const char STARTED[] = "--- conviction_uncut v1.9.0 started ---";      // stays in the file without the log too, tools/lib.sh reads the version from it
 static DWORD WINAPI run(LPVOID) {
     g_mainThread = GetCurrentThreadId();
-    logLine(STARTED); camKeys = freeCam; camHelp = fcHelp; camFind = fcReady;
+    logLine(STARTED); camKeys = freeCam; camHelp = fcHelp; camFind = fcReady; sideKeys = swKeys; sideFrame = swBlocks;
     loadConfig(readIniText());
     CreateThread(NULL, 0, carryThread, NULL, 0, NULL);         // waits for the game's first picture by itself
     installHooks();                             // first: the shadow map is made early
@@ -295,7 +297,7 @@ static DWORD WINAPI run(LPVOID) {
     lastTry = ticks();                          // give the game time to start
     if (cfg.bodyDrag) { CreateThread(NULL, 0, bodySearch, NULL, 0, NULL); CreateThread(NULL, 0, bodyRun, NULL, 0, NULL); }
     CreateThread(NULL, 0, tipThread, NULL, 0, NULL);
-    CreateThread(NULL, 0, lightThread, NULL, 0, NULL);
+    CreateThread(NULL, 0, lightThread, NULL, 0, NULL); CreateThread(NULL, 0, swThread, NULL, 0, NULL);
     CreateThread(NULL, 0, interThread, NULL, 0, NULL); CreateThread(NULL, 0, interThread2, NULL, 0, NULL);
     Input in;
     while (true) {
@@ -314,7 +316,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         GetModuleFileNameA(NULL, path, MAX_PATH);
         std::string p = path;
         g_dir = p.substr(0, p.find_last_of("\\/") + 1);
-        InitializeCriticalSection(&o_lock); InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_scanLock); InitializeCriticalSection(&g_bodyLock); InitializeCriticalSection(&g_shadowLock);
+        InitializeCriticalSection(&o_lock); InitializeCriticalSection(&swLock); InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_scanLock); InitializeCriticalSection(&g_bodyLock); InitializeCriticalSection(&g_shadowLock);
         CreateThread(NULL, 0, run, NULL, 0, NULL);
     }
     return TRUE;

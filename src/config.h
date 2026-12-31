@@ -1,7 +1,7 @@
 #include <algorithm>
 // conviction_uncut.ini
 static const char *DEFAULT_INI =
-"// SPLINTER CELL: CONVICTION - UNCUT v1.7.2\r\n"
+"// SPLINTER CELL: CONVICTION - UNCUT v1.9.0\r\n"
 "// Change a value, save this file, then press F5 in the game. Delete this file to get the defaults back.\r\n"
 "\r\n"
 "[Keyboard] // A-Z, 0-9, F1-F12, SHIFT, CTRL, ALT, SPACE, TAB, CAPSLOCK, MOUSE4, MOUSE5, or NONE\r\n"
@@ -11,6 +11,7 @@ static const char *DEFAULT_INI =
 "HoldOutWindowKey=F             // Hold the guard you are interrogating out of a window or over a low wall\r\n"
 "DragBodyKey=G                  // Tap: drag a body or let go. Hold: carry it. Tap while carrying: put it down\r\n"
 "ThrowBodyKey=C                 // Throw the body you carry\r\n"
+"SwapShoulderKey=H              // Move the camera to Sam's other shoulder and back\r\n"
 "GameMeleeKey=C                 // Your melee key in the game's own controls. Change it here if you changed it there\r\n"
 "ShowControlsKey=F1             // Show the mod's keys on the screen\r\n"
 "ReloadSettingsKey=F5           // Load this file again\r\n"
@@ -25,13 +26,14 @@ static const char *DEFAULT_INI =
 "ShadowSoftnessKey=F11          // Step through the shadow softness: 1, 0.7, 0.4, 0.25, 0.1\r\n"
 "TogglePromptsKey=F12           // Show or hide the mod's prompts. Steam also takes a screenshot with F12, change one of them if that bothers you\r\n"
 "\r\n"
-"[Controller] // A, B, X, Y, LB, RB, LS, RS, BACK, START, UP, DOWN, LEFT, RIGHT, or NONE. Join with + like RB+RIGHT. Player 2 uses these too\r\n"
+"[Controller] // A, B, X, Y, LB, RB, LT, RT, LS, RS, BACK, START, UP, DOWN, LEFT, RIGHT, or NONE. Join with + like RB+RIGHT. Player 2 uses these too\r\n"
 "InterrogateButton=RB+RIGHT     // Grab the guard in front of Sam to interrogate him\r\n"
 "ReleaseGuardButton=A           // Let go of the guard you are interrogating\r\n"
 "ThrowGuardHoldButton=LB        // Hold this and press B to throw a human shield\r\n"
 "HoldOutWindowButton=Y          // Hold the guard you are interrogating out of a window or over a low wall\r\n"
 "DragBodyButton=RB+LEFT         // Tap: drag a body or let go. Hold: carry it\r\n"
 "ThrowBodyButton=B              // Throw the body you carry\r\n"
+"SwapShoulderButton=LT+LEFT     // Move the camera to Sam's other shoulder and back. While LT is held, LEFT does not change the gadget\r\n"
 "ShowControlsButton=BACK        // Hold for a second to show the mod's keys\r\n"
 "\r\n"
 "[HUD]\r\n"
@@ -71,6 +73,9 @@ static const char *DEFAULT_INI =
 "LightMarkSound=1               // 2 = the game's guard sound, 1 = the E3 2009 sound if you have it (see the README), 0 = no sound\r\n"
 "LightMarkVolume=8              // Volume of the E3 2009 sound, 0 to 100\r\n"
 "\r\n"
+"[ShoulderSwap]\r\n"
+"SwapShoulder=1                 // 1 = on, 0 = off. It only swaps the camera side and Sam's animation, so a wonky muzzle flash is to be expected\r\n"
+"\r\n"
 "[Shadows] // For the game's soft shadows on High or Very High. Recommended: ShadowResolution 4, ShadowSoftness 0.4\r\n"
 "ShadowResolution=1             // 1 = the game's own, 2 = double, 3 = triple, 4 = four times. Restart the game after changing it\r\n"
 "ShadowSoftness=1               // 1 = the game's own blur, lower = sharper, 0.1 = sharpest\r\n"
@@ -102,12 +107,12 @@ static int colorOf(const std::string &s) {
     std::string h = !s.empty() && s[0] == '#' ? s.substr(1) : s; return h.size() == 6 && h.find_first_not_of("0123456789ABCDEFabcdef") == std::string::npos ? (int)strtoul(h.c_str(), NULL, 16) : -1;
 }
 struct Config {
-    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, prompts, freeCam, freeze, camStay, impact, carryThrow, window;
-    Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad, windowPad;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, prompts, freeCam, freeze, camStay, impact, carryThrow, window, swap;
+    Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad, windowPad, swapPad;
     bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons; volatile float impactZoom = 1.7f; volatile u32 keyColor = 0x3CB043, camColor = 0x3CB043;
     bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
-    bool markLights = true; int lightSound = 1, lightVolume = 8;
+    bool markLights = true, swapOn = true; int lightSound = 1, lightVolume = 8;
     bool breakDoors;
     bool keepHold = true; float camSpeed = 3, lookSpeed = 1, reach, deadly, farThrow, farUp, fwdUp, fwdAhead; 
 };
@@ -196,7 +201,7 @@ static int keyCode(const std::string &n) {                   // -1 = not a key n
 }
 static unsigned padBit(const std::string &n) {
     static const std::map<std::string, unsigned> bits = {{"UP",1},{"DOWN",2},{"LEFT",4},{"RIGHT",8},
-        {"START",0x10},{"BACK",0x20},{"LS",0x40},{"RS",0x80},{"LB",0x100},{"RB",0x200},
+        {"START",0x10},{"BACK",0x20},{"LS",0x40},{"RS",0x80},{"LB",0x100},{"RB",0x200},{"LT",0x10000},{"RT",0x20000},
         {"A",0x1000},{"B",0x2000},{"X",0x4000},{"Y",0x8000}};
     auto it = bits.find(n);
     return it == bits.end() ? 0 : it->second;
@@ -255,6 +260,7 @@ static void loadConfig(const std::string &userText) {
     auto range = [&](const char *k, float lo, float hi) { float v = num(k); return !(v >= lo) ? lo : v > hi ? hi : v; };
     cfg.breakDoors = num("THROWSBREAKDOORS") != 0; cfg.keepHold = num("KEEPHOLDINGAFTERHIT") != 0;
     cfg.deadly = range("DEADLYFALLHEIGHT", 0, 50); cfg.fwdUp = range("FORWARDTHROWUPSPEED", 0, 15); cfg.fwdAhead = range("FORWARDTHROWAHEAD", 0, 300); cfg.farThrow = range("FARTHROWSPEED", 1, 25); cfg.farUp = range("FARTHROWUPSPEED", 0, 15);
+    cfg.swap = key("SWAPSHOULDERKEY"); cfg.swapPad = pad("SWAPSHOULDERBUTTON"); cfg.swapOn = num("SWAPSHOULDER") != 0; if (!cfg.swapOn) { cfg.swap = Bind(); cfg.swap.key = 0; cfg.swapPad = Combo(); cfg.swapPad.mask = 0; }      // off: no key, no prompt, nothing blocked
     cfg.carryThrow = key("THROWBODYKEY"); cfg.carryThrowPad = pad("THROWBODYBUTTON");
     float hold = num("CARRYHOLDSECONDS"); if (!(hold >= 0.2f)) hold = 0.2f; cfg.carryHold = hold > 2 ? 2 : hold;
     cfg.markLights = num("MARKLIGHTS") != 0;

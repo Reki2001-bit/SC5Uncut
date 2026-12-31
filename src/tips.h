@@ -21,7 +21,7 @@ static void *__cdecl hkIcon(int slot, void *result) {
     if (g_inside && slot == g_iconSlot) ((Assign_t)(uintptr_t)ASSIGN)(result, g_icon);
     return r;
 }
-static const std::map<std::string, int> JOY = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
+static const std::map<std::string, int> JOY = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"RT",11},{"LT",12},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
 // "[G] DRAG BODY" or "{RB}+{LEFT} DRAG BODY" -> the way the game itself writes keys and buttons
 static std::wstring iconFor(const char *t) {
     char color[8]; snprintf(color, sizeof color, "%06X", (unsigned)cfg.keyColor & 0xFFFFFF); std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
@@ -45,7 +45,7 @@ static std::wstring iconFor(const char *t) {
 }
 
 // Everything we show in the slot. The mod's line is "<keys> <words>", so the words are matched at the end of it.
-static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"THROW / FAR THROW", L"THROW", L"HOLD OUT WINDOW", L"DROP", L"HOLD OVER WALL", L"RELEASE / KICK THROUGH DOOR", L"INTERROGATE / SPECIAL MOVE", L"HUMAN SHIELD", L"RELEASE / KICK"};
+static const wchar_t *const WORDS[] = {L"", L"DRAG BODY", L"LET GO", L"FORCE THROW", L"RELEASE", L"INTERROGATE", L"CARRY BODY", L"PUT DOWN BODY", L"THROW BODY", L"THROW / FAR THROW", L"THROW", L"HOLD OUT WINDOW", L"DROP", L"HOLD OVER WALL", L"RELEASE / KICK THROUGH DOOR", L"INTERROGATE / SPECIAL MOVE", L"HUMAN SHIELD", L"RELEASE / KICK", L"SWAP SHOULDER"};
 static int tipOne(const std::string &l) {
     size_t k = l.compare(0, 5, "HOLD ") ? 0 : 5; if (l.size() <= k || (l[k] != '[' && l[k] != '{')) return 0;
     for (int i = 1; i < (int)(sizeof WORDS / sizeof *WORDS); i++) {

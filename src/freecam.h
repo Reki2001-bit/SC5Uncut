@@ -182,9 +182,10 @@ static void fcHudStep(bool late) {                            // with the HUD's 
     bool want = hudOff; if (want == fcHidden) { fcHudAt = 0; return; } if (!fcHudAt) fcHudAt = GetTickCount() | 1; u32 t = GetTickCount() - fcHudAt; if (t < 30u || (late && t < 300)) return; fcHudAt = 0; fcHudNow(want);
 }
 static void fcFrame() { fcHudStep(false); }
+static void swBefore(u32 cam); static void swAfter(u32 cam);      // sides.h
 typedef void(__fastcall *FcExec)(u32 self, void *edx, void *frame, void *result); static FcExec oFcUpdate = NULL; static u32 fcSlot = 0;
 static void __fastcall hkFcUpdate(u32 self, void *edx, void *frame, void *result) {      // the game's thread, once per picture and player
-    oFcUpdate(self, edx, frame, result); if (hudOff != fcHidden) fcHudStep(true); if (!fcOn || self != fcCam) return; const u32 fov = fcBits[2] ? fcCtl + fcFov.off : 0;
+    swBefore(self); oFcUpdate(self, edx, frame, result); swAfter(self); if (hudOff != fcHidden) fcHudStep(true); if (!fcOn || self != fcCam) return; const u32 fov = fcBits[2] ? fcCtl + fcFov.off : 0;
     static LARGE_INTEGER was; LARGE_INTEGER now, f; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f); float dt = std::min(.1f, (float)((double)(now.QuadPart - was.QuadPart) / f.QuadPart)); was = now; float x = 0, y = 0, wheel = 0; fcMouseMoved(x, y, wheel);
     if (!fcSet) {      // begin where the game's camera is
         for (int i = 0; i < 3; i++) { fcAt[i] = rdf(self + fcLoc.off + i * 4); fcVel[i] = 0; } fcPitch = (float)(short)rd32(self + fcRot.off); fcYaw = (float)(rd32(self + fcRot.off + 4) & 0xFFFF); fcYawV = fcPitchV = fcRoll = fcRollV = 0; fcMouseMost = 0; fcPictures = 0; fcPlaying = false; fcAsk = 0;

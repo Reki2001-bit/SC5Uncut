@@ -154,9 +154,10 @@ int main() {
     tap('X'); assert(rd8(THROW_ADDR) == 0x8B && sent.size() == 1 && sent[0].first == 'C' && sent[0].second);
     run(100); assert(sent.size() == 2 && !sent[1].second && rd8(THROW_ADDR) == 0x8B);
     run(600); run(); assert(rd8(THROW_ADDR) == 0x33);
-    assert(run() == "[X] FORCE THROW");
+    assert(run() == "[X] FORCE THROW"); swTell[0] = true; assert(run() == "[X] FORCE THROW\n[H] SWAP SHOULDER"); swTell[0] = false;
     sent.clear(); in.buttons = 0x4000; run(); in.buttons = 0; run();
     assert(sent.empty() && rd8(THROW_ADDR) == 0x33);              // pad X does nothing
+    in.buttons = 0x40; swTell[0] = true; assert(run() == "{LB}+{B} FORCE THROW\n{LT}+{LEFT} SWAP SHOULDER"); swTell[0] = false;
     in.buttons = 0x100; assert(run() == "{LB}+{B} FORCE THROW" && rd8(THROW_ADDR) == 0x8B && sent.empty());
     in.buttons = 0; run(); assert(rd8(THROW_ADDR) == 0x33);
     printf("%s\n", helpText().c_str());
@@ -170,16 +171,19 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.7.3") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.9.0") != std::string::npos);
+    assert(helpText().find("[H] / {LT}+{LEFT}  SWAP SHOULDER") != std::string::npos && cfg.swapPad.mask == 0x10004 && cfg.swap.key == 'H');
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.3") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.7.3") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.7.3") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.3") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.9.0") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.9.0") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.9.0") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.9.0") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
     assert(cfg.throwKey.key == 'X' && cfg.releasePad.mask == 0x8000);
+    loadConfig(""); assert(cfg.swapOn && cfg.swap.key == 'H'); loadConfig("[ShoulderSwap]\nSwapShoulder=0\n"); assert(!cfg.swapOn && !cfg.swap.key && !cfg.swapPad.mask && helpText().find("SWAP SHOULDER") == std::string::npos); loadConfig("");
+    { bool lacks = false; std::string made = completeIni("[Keyboard]\nSwapShoulderKey=J\n", lacks); assert(lacks && made.find("SwapShoulderKey=J") != std::string::npos && made.find("[ShoulderSwap]\r\nSwapShoulder=1 ") != std::string::npos); }
     loadConfig("[HUD]\nButtonStyle=bw\n"); assert(cfg.monoButtons);
     for (auto &x : std::vector<std::pair<const char *, u32>>{{"blue", 0x3A8DFF}, {"RED", 0xD00000}, {"12abEF", 0x12ABEF}, {"#12abEF", 0x12ABEF}, {"nonsense", 0x3CB043}, {"12345", 0x3CB043}, {"", 0x3CB043}}) { loadConfig(std::string("[HUD]\nPromptKeyColor=") + x.first + "   // note\n"); assert(cfg.keyColor == x.second); }
     loadConfig("[HUD]\nCameraPromptKeyColor=BLUE\n"); assert(cfg.keyColor == 0x3CB043 && cfg.camColor == 0x3A8DFF); loadConfig(""); assert(!cfg.monoButtons && cfg.keyColor == 0x3CB043 && cfg.camColor == 0x3CB043);
