@@ -18,6 +18,20 @@ The following comparison shows the original game behavior alongside the restored
 
 ![H2H Real Comparison](media/h2h-real-comparison.gif)
 
+## See It in Action
+
+| E3 Prototype Throws Restored | Mark & Execute Lights from E3 Restored |
+|:---:|:---:|
+| ![E3 Prototype Throws Restored](media/e3-throws.gif) | ![Mark & Execute Lights from E3 Restored](media/mark-lights.gif) |
+| **Special Moves at walls and low walls** | **Kick guards through doors** |
+| ![Special Moves at walls and low walls](media/special-moves.gif) | ![Kick guards through doors](media/kick-through-door.gif) |
+| **Hold guards out of windows** | **Drag, carry and throw bodies** |
+| ![Hold guards out of windows](media/out-of-the-window.gif) | ![Drag, carry and throw bodies](media/body-carrying.gif) |
+| **Split-screen support for the mod** | **Sharper shadows** |
+| ![Split-screen support for the mod](media/split-screen.gif) | ![Sharper shadows](media/shadows.gif) |
+| **Free camera** |  |
+| ![Free camera](media/free-camera.gif) |  |
+
 ## Features
 
 ### Body Dragging
