@@ -170,19 +170,19 @@ int main() {
     assert(rd32(S+0x680) & 1);                      // hotkey choice survives
     assert(rd32(S+0xA28) == 0);
     assert(tap(0x74).find("RELOADED") == std::string::npos);
-    assert(tap(0x70).find("CONVICTION UNCUT V1.7.2") != std::string::npos);
+    assert(tap(0x70).find("CONVICTION UNCUT V1.7.3") != std::string::npos);
     for (int i = 0; i < 1300; i++) run();
-    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.2") == std::string::npos);
-    assert(run(900).find("CONVICTION UNCUT V1.7.2") == std::string::npos);
-    assert(run(200).find("CONVICTION UNCUT V1.7.2") != std::string::npos);
-    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.2") == std::string::npos);
+    in.buttons = 0x20; assert(run().find("CONVICTION UNCUT V1.7.3") == std::string::npos);
+    assert(run(900).find("CONVICTION UNCUT V1.7.3") == std::string::npos);
+    assert(run(200).find("CONVICTION UNCUT V1.7.3") != std::string::npos);
+    in.buttons = 0; assert(run().find("CONVICTION UNCUT V1.7.3") == std::string::npos);
     in.foreground = false; in.buttons = 0x100; run(); assert(rd8(THROW_ADDR) == 0x33);
     // bad ini values fall back
     loadConfig("[Keys]\r\nThrow=banana\r\nReleasePad=Y ; comment\r\n");
     assert(cfg.throwKey.key == 'X' && cfg.releasePad.mask == 0x8000);
     loadConfig("[HUD]\nButtonStyle=bw\n"); assert(cfg.monoButtons);
     for (auto &x : std::vector<std::pair<const char *, u32>>{{"blue", 0x3A8DFF}, {"RED", 0xD00000}, {"12abEF", 0x12ABEF}, {"#12abEF", 0x12ABEF}, {"nonsense", 0x3CB043}, {"12345", 0x3CB043}, {"", 0x3CB043}}) { loadConfig(std::string("[HUD]\nPromptKeyColor=") + x.first + "   // note\n"); assert(cfg.keyColor == x.second); }
-    loadConfig(""); assert(!cfg.monoButtons && cfg.keyColor == 0x3CB043);
+    loadConfig("[HUD]\nCameraPromptKeyColor=BLUE\n"); assert(cfg.keyColor == 0x3CB043 && cfg.camColor == 0x3A8DFF); loadConfig(""); assert(!cfg.monoButtons && cfg.keyColor == 0x3CB043 && cfg.camColor == 0x3CB043);
     // settings file: every setting is listed, old files keep their values and gain the new lines
     bool missing = false;
     std::string full = completeIni("", missing);

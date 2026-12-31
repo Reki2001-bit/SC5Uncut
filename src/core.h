@@ -28,6 +28,7 @@ static const u32 THROW_ADDR = 0x007530A0, DEFAULT_STATE_FUNC = 0x004DA5D4;
 
 struct Input { bool key[256]; unsigned buttons; int lx, ly, rx, ry; bool foreground, drawing;
     bool noPad;                         // split screen: player 1 plays with the keyboard, every controller belongs to someone else
+    int lt, rt;                         // triggers, 0 to 255
     unsigned buttons2; int lx2, ly2;    // split screen: player 2's controller
 };
 

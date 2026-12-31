@@ -7,7 +7,7 @@ static volatile int l_still_[2] = {};
 #define l_still l_still_[c_two]
 static volatile long y_lowered = 0; static int y_hook = 0;
 static const u32 INPUT_WAY = 0x007D14C6; typedef void(__fastcall *WayFn)(u32 self, void *edx, float *x, float *y); static WayFn oWay = NULL;
-static float y_limitOf(int p) { return l_still_[p] > 0 ? 0 : carrying_[p] ? .5f : 99; }
+static float y_limitOf(int p) { return l_still_[p] > 0 || (camHolds && !p) ? 0 : carrying_[p] ? .5f : 99; }
 static float y_limit() { return y_limitOf(c_two); }
 static void __fastcall hkWay(u32 self, void *edx, float *x, float *y) {
     int p = self && self == r_ctl[1] && r_sam[1] == g_secondSam; float m = y_limitOf(p); if (m > 50 || !self || self != r_ctl[p] || r_sam[p] != (p ? (u32)g_secondSam : sam)) { oWay(self, edx, x, y); return; }

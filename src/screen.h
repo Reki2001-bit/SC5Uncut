@@ -18,6 +18,7 @@ static int forceKey = 0;
 
 static void say(const std::string &s) { logLine(s.c_str()); }       // the controls screen shows what is on
 static std::string notice; static u32 noticeAt = 0;        // a short message on the screen, beside the game-style prompts
+static volatile bool camFree = false, camHolds = false, hudOff = false; static void (*camKeys)(Input &) = NULL; static std::string (*camHelp)() = NULL;      // freecam.h
 static std::string noticeText() { if (!notice.empty() && ticks() - noticeAt < 2500) return notice; return ""; }
 // Keys the mod presses for the player (his melee key, for a grab or a hit). They must not look as if he had changed from the controller to the keyboard.
 static std::map<int, u32> ownKeys;                        // key -> when it was let go, 0 = down
@@ -177,7 +178,7 @@ static bool interrogating2() { u32 m = secondSm(); return m && interrogating(m);
 static std::string padTag(const Combo &c) { std::string s; for (size_t i = 0; i < c.names.size(); i++) s += (i ? "+{" : "{") + c.names[i] + "}"; return s.empty() ? s : s + " "; }
 static std::string twiceText(const std::string &let, const std::string &t, bool can, bool kick, bool door) { return let + (kick && !let.empty() ? "OR " + let.substr(0, let.size() - 1) + let + (door ? "RELEASE / KICK THROUGH DOOR" : "RELEASE / KICK") : "RELEASE") + (can && !let.empty() && !t.empty() ? "\n" + t + "OR " + t.substr(0, t.size() - 1) + t + "THROW / FAR THROW" : ""); }
 static std::string secondText() {                          // for his own half of the screen
-    As two(true); u32 m = cfg.hud ? secondSm() : 0; if (!m) return ""; std::string st = samState(m);
+    As two(true); u32 m = cfg.hud && !hudOff ? secondSm() : 0; if (!m) return ""; std::string st = samState(m);
     if (st.find("HumanShield") != std::string::npos) { std::string t = padTag(cfg.throwPad), b = backLine(1, padTag(INTER_PAD), true); return (t.empty() ? "" : t.substr(0, t.size() - 1) + "+{B} FORCE THROW") + (b.empty() ? "" : t.empty() ? b : "\n" + b); }
     if (winState[1] > 1) return winState[1] == 3 ? dropLine(padTag(INTER_PAD)) : "";
     if (interrogating(m)) { std::string let = padTag(cfg.releasePad); return st == "InterrogateDropState" || let.empty() ? "" : twiceText(let, padTag(INTER_PAD), st == "InterrogateWalkState" && interCan, st == "InterrogateWalkState" && kickCan[1], kickDoor[1]) + (st != "InterrogateWalkState" ? "" : shieldLine(1, padTag(cfg.windowPad)) + specLine(1, padTag(HIT_PAD))); }
@@ -236,7 +237,8 @@ static void second(const Input &in) {                      // main thread, every
     static LetKey lk; int let = letKey(lk, pad(cfg.releasePad), false, 1); if (let == 3) { interFar2 = false; interAsk2 = KICK_WAY; } else if (let == 1) release("player 2", in.buttons2, m);
 }
 static std::string helpText() {
-    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.7.2\n ";
+    if (camFree && camHelp) return camHelp();
+    std::string out = "SPLINTER CELL: CONVICTION UNCUT V1.7.3\n ";
     auto row = [&](const Bind &k, const Combo *c, const char *what, const char *how = "") {
         std::string s = k.key ? "[" + k.name + "]" : "";
         if (c && !c->names.empty()) {
@@ -265,6 +267,7 @@ static std::string helpText() {
     row(cfg.h2h, NULL, h2hOn ? "TAKEDOWN CAMERA: ON" : "TAKEDOWN CAMERA: OFF");
     if (shadowsReady()) { row(cfg.softer, NULL, "SHADOW SOFTNESS"); row(cfg.compare, NULL, "ORIGINAL SHADOW BLUR"); }
     out += "\n[J] / [K]  DEADLY HEIGHT\n[I] / [O]  FORWARD THROW UP\nSHIFT + [I] / [O]  FORWARD THROW AHEAD";
+    row(cfg.freeCam, NULL, "FREE CAMERA");
     row(cfg.prompts, NULL, cfg.hud ? "PROMPTS: ON" : "PROMPTS: OFF");
     row(cfg.reload, NULL, "RELOAD MOD");
     std::string keys = cfg.help.key ? "[" + cfg.help.name + "]" : "";
@@ -296,7 +299,7 @@ static std::string screenText() {
         if (now - helpAt < 12000) return helpText();
         helpOpen = false;
     }
-    if (!cfg.hud) return "";                              // no prompts
+    if (!cfg.hud || hudOff || camHolds) return "";                   // no prompts, or the free camera's own
     if (samValid() && samState().find("HumanShield") != std::string::npos) {
         std::string t = tag(cfg.throwKey, cfg.throwPad), b = backLine(0, tag(cfg.release, INTER_PAD), usingPad);
         if (t.empty()) return b; if (!b.empty()) b = "\n" + b;
@@ -332,7 +335,8 @@ static bool tap(const Input &in, const Bind &b) {
 }
 // The keys that need no memory search, and the text. Also called during a search, so it must never start one.
 static std::string quick(Input &in) {
-    if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = in.buttons2 = 0; in.lx2 = in.ly2 = in.lx = in.ly = in.rx = in.ry = 0; }
+    if (!in.foreground) { memset(in.key, 0, sizeof in.key); in.buttons = in.buttons2 = 0; in.lx2 = in.ly2 = in.lx = in.ly = in.rx = in.ry = 0; in.lt = in.rt = 0; }
+    if (camKeys) camKeys(in);
 
     // which device was used last, so prompts show the right buttons
     if (in.noPad) usingPad = false;

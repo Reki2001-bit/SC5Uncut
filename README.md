@@ -6,7 +6,7 @@ This single-player ASI plugin restores the hidden `H2H Real` camera from the May
 
 Press **F1** in game (or hold **Back** on a controller) to see the controls.
 
-Current version: **v1.7.2**
+Current version: **v1.7.3**
 
 ## H2H Real Comparison
 
@@ -86,6 +86,15 @@ The following comparison shows the original game behavior alongside the restored
 - Restores the cinematic camera behavior during hand-to-hand takedowns.
 - Restores the accompanying slow-motion audio effects.
 - Off by default; press **F8** to toggle it.
+
+### Free Camera
+- Press **F9** to leave Sam and fly the camera with W A S D, E / Q and the mouse, or a controller. **P** freezes the world, **+** / **-** zooms, **Z** / **X** tilts.
+- **Keyframes:** set views on a timeline with **K** and play them as one smooth flight with **L**. Two keyframes with the same view make the camera wait.
+- **Nine shots per map** are saved by themselves, so you can reload a checkpoint and film another take.
+- **Takes:** **Enter** counts down 3, 2, 1, then the shot starts and you play Sam while the camera films.
+- **T** keeps a character in the middle of the picture, **G** rides along with him, **H** adds a handheld shake, and holding **B** zooms in for an impact.
+- **F2** leaves the camera where it is and gives you Sam, and takes it back. **Shift + F2** hides or shows the whole HUD, at any time.
+- **Tab** steps through the camera's prompts: keyframes, shots, zoom and tilt, follow and shake, game. Every key works whichever group is showing.
 
 ### Cheats
 - **God Mode** (F6)
@@ -217,6 +226,10 @@ The script adds 4 animations to the same two `Animations.bundle` files and check
 | Shadow softness | F11 | |
 | Compare with the original shadow blur | F10 | |
 | Hide / show the mod's prompts | F12 | |
+| Free camera on / off | F9 | |
+| Leave the free camera there / take it back | F2 | |
+| Hide / show the HUD | Shift + F2 | |
+| Next group of camera prompts | Tab | Back |
 | Reload mod | F5 | |
 
 ### Settings
@@ -229,6 +242,9 @@ The script adds 4 animations to the same two `Animations.bundle` files and check
 | `ShowPrompts` | `0` hides the mod's prompts, the same as pressing F12 |
 | `ShowStartupCredit` | `0` skips the credit and controls hint at the start |
 | `PromptKeyColor` | Color of the key in the mod's prompts, so they stand out from the game's red ones: a name like `GREEN` or `BLUE`, or a color code like `3CB043` |
+| `CameraPromptKeyColor` | The same for the free camera's prompts |
+| `FreeCameraSpeed`, `FreeCameraLookSpeed` | How fast the free camera flies (metres per second) and turns |
+| `ImpactZoomStrength` | How far the impact zoom goes in, `1.1` to `5` |
 | `ButtonIconStyle` | `COLOR` or `BW` controller icons on the controls screen |
 | `StartWithGodMode`, `StartWithInvincible`, `StartWithInvisible`, `StartWithTakedownCamera` | `1` turns the feature on at startup |
 | `InterrogateReach` | How close a guard must be to be interrogated (100 = 1 metre) |

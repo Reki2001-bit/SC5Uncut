@@ -18,6 +18,10 @@ static const char *DEFAULT_INI =
 "InvisibleKey=F7                // Invisibility on / off\r\n"
 "TakedownCameraKey=F8           // E3 2009 takedown camera on / off\r\n"
 "ShadowCompareKey=F10           // Compare your shadows with the game's own\r\n"
+"FreeCameraKey=F9               // Free camera on / off. The F1 key shows its other keys while it is on\r\n"
+"FreezeWorldKey=P               // While the free camera is on: freeze the world\r\n"
+"LeaveCameraKey=F2              // While the free camera is on: leave it where it is and move Sam. The same key takes the camera back. SHIFT + this key hides or shows the HUD, at any time\r\n"
+"ImpactZoomKey=B                // While the free camera is on, also while you move Sam: hold for a quick zoom in, let go to zoom out\r\n"
 "ShadowSoftnessKey=F11          // Step through the shadow softness: 1, 0.7, 0.4, 0.25, 0.1\r\n"
 "TogglePromptsKey=F12           // Show or hide the mod's prompts. Steam also takes a screenshot with F12, change one of them if that bothers you\r\n"
 "\r\n"
@@ -34,6 +38,10 @@ static const char *DEFAULT_INI =
 "ShowPrompts=1                  // 1 = show the mod's prompts, like DRAG BODY, 0 = hide them. In the game: F12\r\n"
 "ShowStartupCredit=1            // 1 = show the credit and controls hint when the game starts, 0 = skip them\r\n"
 "PromptKeyColor=GREEN           // Color of the key in the mod's prompts, like [V]. The game's own stay red. RED, GREEN, BLUE, CYAN, YELLOW, ORANGE, PURPLE, PINK, WHITE, or a color code like 3CB043\r\n"
+"CameraPromptKeyColor=GREEN     // The same for the free camera's prompts\r\n"
+"FreeCameraSpeed=3              // Free camera: metres per second, 0.1 to 50\r\n"
+"FreeCameraLookSpeed=1          // Free camera: how fast it turns, 0.1 to 10\r\n"
+"ImpactZoomStrength=1.7         // Free camera: how far the quick zoom goes in, 1.1 to 5\r\n"
 "ButtonIconStyle=COLOR          // COLOR = Xbox colors on the controls screen, BW = black and white\r\n"
 "\r\n"
 "[StartWith] // What is already on when the game starts\r\n"
@@ -94,14 +102,14 @@ static int colorOf(const std::string &s) {
     std::string h = !s.empty() && s[0] == '#' ? s.substr(1) : s; return h.size() == 6 && h.find_first_not_of("0123456789ABCDEFabcdef") == std::string::npos ? (int)strtoul(h.c_str(), NULL, 16) : -1;
 }
 struct Config {
-    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, prompts, carryThrow, window;
+    Bind interrogate, release, throwKey, melee, drag, reload, god, invisible, h2h, help, softer, compare, prompts, freeCam, freeze, camStay, impact, carryThrow, window;
     Combo interrogatePad, helpPad, releasePad, throwPad, dragPad, carryThrowPad, windowPad;
-    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons; volatile u32 keyColor = 0x3CB043;
+    bool h2hOn, godOn, invincibleOn, invisibleOn, hud, intro, monoButtons; volatile float impactZoom = 1.7f; volatile u32 keyColor = 0x3CB043, camColor = 0x3CB043;
     bool bodyDrag, dragClimb, dragLiving, dragCrouched = false, bodyCarry = true; float dragDistance, carryHold = 0.5f;
     int scale; float softness;
     bool markLights = true; int lightSound = 1, lightVolume = 8;
     bool breakDoors;
-    bool keepHold = true; float reach, deadly, farThrow, farUp, fwdUp, fwdAhead; 
+    bool keepHold = true; float camSpeed = 3, lookSpeed = 1, reach, deadly, farThrow, farUp, fwdUp, fwdAhead; 
 };
 static Config cfg;
 
@@ -258,11 +266,11 @@ static void loadConfig(const std::string &userText) {
     float soft = num("SHADOWSOFTNESS");
     if (!(soft >= 0 && soft <= 2)) { bad("SHADOWSOFTNESS"); soft = 1; }
     cfg.softness = soft;                                     // the game draws with it meanwhile
-    cfg.softer = key("SHADOWSOFTNESSKEY"); cfg.compare = key("SHADOWCOMPAREKEY"); cfg.prompts = key("TOGGLEPROMPTSKEY");
+    cfg.softer = key("SHADOWSOFTNESSKEY"); cfg.compare = key("SHADOWCOMPAREKEY"); cfg.prompts = key("TOGGLEPROMPTSKEY"); cfg.freeCam = key("FREECAMERAKEY"); cfg.freeze = key("FREEZEWORLDKEY"); cfg.camStay = key("LEAVECAMERAKEY"); cfg.impact = key("IMPACTZOOMKEY"); cfg.impactZoom = range("IMPACTZOOMSTRENGTH", 1.1f, 5); cfg.camSpeed = range("FREECAMERASPEED", .1f, 50); cfg.lookSpeed = range("FREECAMERALOOKSPEED", .1f, 10);
     cfg.reach = num("INTERROGATEREACH");
     if (raw["BUTTONICONSTYLE"] != "COLOR" && raw["BUTTONICONSTYLE"] != "BW") bad("BUTTONICONSTYLE");
     cfg.monoButtons = raw["BUTTONICONSTYLE"] == "BW";
     if (colorOf(raw["PROMPTKEYCOLOR"]) < 0) bad("PROMPTKEYCOLOR");
-    cfg.keyColor = colorOf(raw["PROMPTKEYCOLOR"]);
+    cfg.keyColor = colorOf(raw["PROMPTKEYCOLOR"]); if (colorOf(raw["CAMERAPROMPTKEYCOLOR"]) < 0) bad("CAMERAPROMPTKEYCOLOR"); cfg.camColor = colorOf(raw["CAMERAPROMPTKEYCOLOR"]);
     cfg.hud = num("SHOWPROMPTS") != 0; cfg.intro = num("SHOWSTARTUPCREDIT") != 0;
 }

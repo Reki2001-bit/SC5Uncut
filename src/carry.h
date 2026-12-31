@@ -280,9 +280,10 @@ static bool carryAble() { return !carryAsk_[0] && carryAbleFor(0); }
 static bool carryAble2() { return !carryAsk_[1] && carryAbleFor(1); }
 static bool lowOne() { return crouched(0); }
 static bool carryStands() { if (!cValid()) return false; if (r_ok()) return r_size() < .1f; float t; return playingNow(cMe(), t) == IDLE; }
+static void (*camFind)() = NULL;      // freecam.h
 static DWORD WINAPI propsThread(LPVOID) {
     for (; !nameBase || !samValid(); Sleep(200)) {}
-    Sleep(1500); if (!w_load()) return 0; limitsLoad(); w_ready = true;
+    Sleep(1500); if (!w_load()) return 0; limitsLoad(); w_ready = true; if (camFind) camFind();
     for (;; Sleep(20)) {
         limitsHook(); crouchTell(); if (!samValid()) { Sleep(200); continue; }
         static u32 at = 0; if (GetTickCount() - at < 250) continue; at = GetTickCount(); for (int p = 0; p < 2; p++) { runFind(p); crouchFind(p); }

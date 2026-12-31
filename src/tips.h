@@ -21,9 +21,9 @@ static void *__cdecl hkIcon(int slot, void *result) {
     if (g_inside && slot == g_iconSlot) ((Assign_t)(uintptr_t)ASSIGN)(result, g_icon);
     return r;
 }
+static const std::map<std::string, int> JOY = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
 // "[G] DRAG BODY" or "{RB}+{LEFT} DRAG BODY" -> the way the game itself writes keys and buttons
 static std::wstring iconFor(const char *t) {
-    static const std::map<std::string, int> joy = {{"A",1},{"B",2},{"X",3},{"Y",4},{"LB",5},{"RB",6},{"BACK",7},{"START",8},{"LS",9},{"RS",10},{"UP",13},{"RIGHT",14},{"DOWN",15},{"LEFT",16}};
     char color[8]; snprintf(color, sizeof color, "%06X", (unsigned)cfg.keyColor & 0xFFFFFF); std::string out, hold; if (!strncmp(t, "HOLD ", 5)) { hold = "HOLD "; t += 5; }       // a button to hold, not to tap
     while (*t == '[') {                                      // more than one key = pressed one after the other
         const char *e = strchr(t, ']'); if (!e) return L"";
@@ -35,7 +35,7 @@ static std::wstring iconFor(const char *t) {
     bool plus = false;
     while (*t == '{') {
         const char *e = strchr(t, '}'); if (!e) break;
-        auto it = joy.find(std::string(t + 1, e)); if (it == joy.end()) break;
+        auto it = JOY.find(std::string(t + 1, e)); if (it == JOY.end()) break;
         if (plus) out += "+";
         out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>";
         t = e + 1; plus = *t == '+'; if (plus) t++; else if (!strncmp(t, " OR {", 5)) { out += " OR "; t += 4; } else if (!strncmp(t, " / HOLD {", 9)) { out += " / HOLD "; t += 8; }
@@ -78,8 +78,9 @@ static int slotNamed(u32 panel, const char *want) {
 // The second to fourth line have slots of their own (D-pad right, up and down), above the first.
 struct Line { const char *name; int slot; bool shown, owns; std::wstring icon, text; };
 static Line g_lines[3] = {{"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}, {"HudDPadDownButton", -1}};
+static Line g_extra[6] = {{"HudXHoldButton", -1}, {"HudDPadLeftRightButton", -1}, {"HudStartButton", -1}, {"HudSelectButton", -1}, {"HudPressRTHButton", -1}, {"HudPressLTHButton", -1}};      // only for the free camera
 static Line g_second[4] = {{"HudDPadLeftButton", -1}, {"HudDPadRightButton", -1}, {"HudDPadUpButton", -1}, {"HudDPadDownButton", -1}}; static u32 g_panel2 = 0; static char g_text2[240] = "";      // player 2 in split screen; the text is under g_lock
-static Line *lineAt(void *panel, int slot) { if (!g_inside && g_panel2 && (u32)(uintptr_t)panel == g_panel2 && slot >= 0) for (auto &l : g_second) if (l.slot == slot) return &l; if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) for (auto &l : g_lines) if (l.slot == slot) return &l; return NULL; }
+static Line *lineAt(void *panel, int slot) { if (!g_inside && g_panel2 && (u32)(uintptr_t)panel == g_panel2 && slot >= 0) for (auto &l : g_second) if (l.slot == slot) return &l; if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot >= 0) { for (auto &l : g_lines) if (l.slot == slot) return &l; for (auto &l : g_extra) if (l.slot == slot) return &l; } return NULL; }
 static void __attribute__((thiscall)) hkSetTip(void *panel, int slot, GameText *text, int id) {
     if (!g_inside && (u32)(uintptr_t)panel == g_panel && slot == g_slot) {
         g_gameOwns = true; g_shown = 0;
@@ -96,26 +97,54 @@ static void __attribute__((thiscall)) hkShowTip(void *panel, int slot, int state
     if (Line *l = lineAt(panel, slot)) { if (state) { l->owns = true; l->shown = false; } else if (l->shown) return; else l->owns = false; }
     oShowTip(panel, slot, state);
 }
-static void showLine(u32 panel, const char *now, Line &l, int index, int number) {        // index = which line of the text
-    do {
-        if (l.slot < 0) continue;
-        u32 *state = (u32 *)(uintptr_t)(panel + 0xD8 + l.slot * 4), *id = (u32 *)(uintptr_t)(panel + 0x84 + l.slot * 4);
-        if (l.shown && !*state) l.shown = false;
-        if (l.owns && !*state) l.owns = false;
-        if (l.owns || (!l.shown && *state)) continue;        // the game is using this one
-        std::string own; int word = !rd32(panel + 0x818) ? tipFor(now, index, &own) : 0; bool want = word != 0; std::wstring icon = want ? iconFor(own.c_str()) : L"", text = WORDS[word];
-        if (!want && !l.shown) continue;
-        g_inside = true; g_iconSlot = l.slot;
-        if (!want) { oShowTip((void *)(uintptr_t)panel, l.slot, 0); l.shown = false; }
-        else if (!l.shown || icon != l.icon || text != l.text) {
-            l.icon = icon; l.text = text; wcsncpy(g_icon, icon.c_str(), 399); GameText t = {l.text.c_str(), (int)l.text.size() + 1, (int)l.text.size() + 1, NULL, 0};
-            *id = 0; oSetTip((void *)(uintptr_t)panel, l.slot, &t, 0x7100 + number); *id = 0;
-            if (!l.shown) oShowTip((void *)(uintptr_t)panel, l.slot, 1); l.shown = true;
-        }
-        g_inside = false;
-    } while (0);
+static bool lineFree(u32 panel, Line &l) {                 // false = no such slot, or the game is using it
+    if (l.slot < 0) return false; u32 state = rd32(panel + 0xD8 + l.slot * 4);
+    if (l.shown && !state) l.shown = false; if (l.owns && !state) l.owns = false;
+    return !l.owns && (l.shown || !state);
 }
-static void showLines(u32 panel, const char *now) { for (int i = 0; i < 3; i++) showLine(panel, now, g_lines[i], i + 1, i); }
+static void putLine(u32 panel, Line &l, int number, bool want, const std::wstring &icon, const std::wstring &text) {      // only for a free one
+    if (!want && !l.shown) return; u32 *id = (u32 *)(uintptr_t)(panel + 0x84 + l.slot * 4);
+    g_inside = true; g_iconSlot = l.slot;
+    if (!want) { oShowTip((void *)(uintptr_t)panel, l.slot, 0); l.shown = false; }
+    else if (!l.shown || icon != l.icon || text != l.text) {
+        l.icon = icon; l.text = text; wcsncpy(g_icon, icon.c_str(), 399); GameText t = {l.text.c_str(), (int)l.text.size() + 1, (int)l.text.size() + 1, NULL, 0};
+        *id = 0; oSetTip((void *)(uintptr_t)panel, l.slot, &t, 0x7100 + number); *id = 0;
+        if (!l.shown) oShowTip((void *)(uintptr_t)panel, l.slot, 1); l.shown = true;
+    }
+    g_inside = false;
+}
+static void showLine(u32 panel, const char *now, Line &l, int index, int number) {        // index = which line of the text
+    if (!lineFree(panel, l)) return;
+    std::string own; int word = !rd32(panel + 0x818) ? tipFor(now, index, &own) : 0; putLine(panel, l, number, word != 0, word ? iconFor(own.c_str()) : L"", WORDS[word]);
+}
+// The free camera's prompts: any number of lines with keys and values anywhere in them. The game stacks every slot that is in use, the highest number on top,
+// so the first line goes into the highest slot the game leaves free. "[L] CAMERA POS 3 - [,] LERP DURATION 4 S [.]"
+static char g_camText[900] = "";                             // under g_lock
+static std::wstring camHtml(const std::string &t) {
+    char color[8]; snprintf(color, sizeof color, "%06X", (unsigned)cfg.camColor & 0xFFFFFF); std::string out;
+    for (size_t i = 0; i < t.size(); i++) {
+        size_t e = t[i] == '[' ? t.find(']', i + 1) : t[i] == '{' ? t.find('}', i + 1) : std::string::npos; if (e == std::string::npos) { out += t[i]; continue; }
+        if (t[i] == '[') out += std::string("<font color='#") + color + "'>" + t.substr(i, e + 1 - i) + "</font>";
+        else { auto it = JOY.find(t.substr(i + 1, e - i - 1)); if (it != JOY.end()) out += "<img src='IK_JOY" + std::to_string(it->second) + "' width='24' height='24' vspace='-8'>"; }
+        i = e;
+    }
+    return std::wstring(out.begin(), out.end());
+}
+static bool showCam(u32 panel) {                             // true = the camera's prompts are on
+    char now[sizeof g_camText]; EnterCriticalSection(&g_lock); memcpy(now, g_camText, sizeof now); LeaveCriticalSection(&g_lock); if (rd32(panel + 0x818)) now[0] = 0;
+    std::vector<Line *> all; for (auto &l : g_extra) all.push_back(&l); if (*now) for (auto &l : g_lines) all.push_back(&l);
+    std::sort(all.begin(), all.end(), [](Line *a, Line *b) { return a->slot > b->slot; });
+    std::vector<std::string> want; for (char *p = now; *p;) { size_t n = strcspn(p, "\n"); want.push_back(std::string(p, n)); p += n; if (*p) p++; }
+    size_t next = 0; static size_t had = 0;
+    for (Line *l : all) {
+        if (!lineFree(panel, *l)) continue; int number = 0x20 + (int)(l - (l >= g_extra && l < g_extra + 6 ? g_extra : g_lines)); if (next >= want.size()) { putLine(panel, *l, number, false, L"", L""); continue; }
+        const std::string &t = want[next++]; size_t cut = t.find(' '); if (t[0] == '[') cut = t.find(']') + 1; if (cut > t.size()) cut = t.size();      // the first key goes where the game puts its icon
+        putLine(panel, *l, number, true, camHtml(t.substr(0, cut)), camHtml(cut < t.size() ? t.substr(cut + 1) : " "));
+    }
+    if (want.size() != had) { had = want.size(); logLine(("camera prompts: " + std::to_string(had) + " lines, " + std::to_string(next) + " shown").c_str()); }
+    return *now != 0;
+}
+static void showLines(u32 panel, const char *now) { if (!showCam(panel)) for (int i = 0; i < 3; i++) showLine(panel, now, g_lines[i], i + 1, i); }
 // Split screen: each player has a panel of their own, and both are updated all the time. (Loading a level also brings a new panel, but the old one stops.)
 static u32 g_ownTurns = 0, g_splitSam = 0, g_otherAt = 0;
 static void otherPanel(u32 panel) {
@@ -140,6 +169,7 @@ extern "C" void __cdecl beforePanelUpdate(u32 panel) {
         if (g_panel && GetTickCount() - g_tipsAt < 1000) { otherPanel(panel); return; }       // stay with the first
         g_panel = panel; g_shown = 0; g_gameOwns = false; g_slot = slotNamed(panel, "HudDPadLeftButton");
         for (auto &l : g_lines) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; }
+        std::string found; for (auto &l : g_extra) { l.slot = slotNamed(panel, l.name); l.shown = l.owns = false; found += " " + std::to_string(l.slot); } for (auto &l : g_lines) found += " " + std::to_string(l.slot); logLine(("HUD: prompt slots" + found + ", first line " + std::to_string(g_slot)).c_str());
         if (g_slot < 0) logLine("HUD: the game's prompt slot was not found, no prompts");
     }
     if (g_slot < 0) return;

@@ -66,7 +66,7 @@ static void limitsFor() {
     if (l_sam && (!cValid() || cMe() != l_sam)) { l_sam = 0; l_mine.clear(); l_added.clear(); }      // another level: that Sam is gone, nothing to give back
     if (!cValid()) return;
     const u32 me = cMe(); crouchFrame(); if (carrying && r_ok()) r_most = std::max(r_most, r_size());
-    if (carrying || (l_sam && carryThrowHeld)) {      // the throw key is also the game's takedown key: nothing comes back before it is let go
+    if (carrying || (camHolds && !c_two) || (l_sam && carryThrowHeld)) {      // the throw key is also the game's takedown key: nothing comes back before it is let go
         for (auto &p : l_bits) { u32 v = rd32(me + p.off); if (!(v & p.mask)) { l_added[p.off] |= p.mask; wr32(me + p.off, v | p.mask); } }
         if (!l_sam) {
             l_sam = me; u32 list = rd32(me + AT_ACTIONS);
@@ -81,6 +81,6 @@ static void limitsFor() {
     }
 }
 static void limitsFrame() { if (l_ready) for (int p = 0; p < 2; p++) { As as(p); limitsFor(); } }
-static void (*l_before)() = NULL; static void (*volatile doorFrame)() = NULL, (*volatile moveFrame)() = NULL, (*volatile windowFrame)() = NULL;      // doors.h
-static void l_each() { if (l_before) l_before(); limitsFrame(); if (doorFrame) doorFrame(); if (moveFrame) moveFrame(); if (windowFrame) windowFrame(); }
+static void (*l_before)() = NULL; static void (*volatile doorFrame)() = NULL, (*volatile moveFrame)() = NULL, (*volatile windowFrame)() = NULL, (*volatile camFrame)() = NULL;      // doors.h
+static void l_each() { if (l_before) l_before(); limitsFrame(); if (doorFrame) doorFrame(); if (moveFrame) moveFrame(); if (windowFrame) windowFrame(); if (camFrame) camFrame(); }
 static void limitsHook() { void (*now)() = g_eachFrame; if (now && now != l_each) { l_before = now; g_eachFrame = l_each; note("limits: running with the game's own updates"); } }

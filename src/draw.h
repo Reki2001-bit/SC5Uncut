@@ -20,7 +20,7 @@ static void hudFail(int id, const char *what, HRESULT hr) {
 struct Vtx { float x, y, z, rhw; DWORD color; float u, v; };
 
 static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DTexture9 *tex,
-                     int x, int y, int w, int h, int alpha) {
+                     int x, int y, int w, int h, int alpha, const Vtx *tri = NULL, int tris = 0) {      // tri = these triangles instead of the picture
     IDirect3DStateBlock9 *sb = NULL;
     HRESULT hr = dev->CreateStateBlock(D3DSBT_ALL, &sb);
     if (FAILED(hr)) { hudFail(0, "CreateStateBlock", hr); return; }
@@ -74,7 +74,7 @@ static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DText
         float l = x - 0.5f, t = y - 0.5f, r = l + w, b = t + h;
         DWORD c = D3DCOLOR_ARGB(alpha, 255, 255, 255);
         Vtx q[4] = { {l,t,0,1,c,0,0}, {r,t,0,1,c,1,0}, {l,b,0,1,c,0,1}, {r,b,0,1,c,1,1} };
-        hr = dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(Vtx));
+        hr = tri ? dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, tris, tri, sizeof(Vtx)) : dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(Vtx));
         if (FAILED(hr)) hudFail(3, "DrawPrimitiveUP", hr);
         dev->EndScene();
     }
@@ -85,7 +85,9 @@ static void drawQuad(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb, IDirect3DText
     if (oldDS) oldDS->Release();
 }
 
+static void (*drawMore)(IDirect3DDevice9 *, IDirect3DSurface9 *) = NULL;      // freecam.h: the way of the camera
 static void drawText(IDirect3DDevice9 *dev, IDirect3DSurface9 *bb) {
+    if (drawMore) drawMore(dev, bb);
     static char last[1200] = "";            // what is on screen, or fading out
     static DWORD lastSeen = 0, shownSince = 0;
     static IDirect3DTexture9 *tex = NULL;
